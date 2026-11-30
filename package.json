@@ -1,0 +1,23 @@
+{
+  "_mapa_del_archivo": "package.json (Raíz) - Permite ejecutar 'npm install' y 'npm run dev' directamente desde la carpeta raíz 'formacion' sin tener que hacer cd a frontend o backend.",
+  "_bloque_1_importaciones_metadatos": "La primera propiedad ejecutiva ('name') define el orquestador raíz de Node.js para la plataforma.",
+  "name": "plataforma-capacitacion-ia-raiz",
+  "version": "1.0.0",
+  "private": true,
+  "_bloque_2_variables_y_scripts_unificados": "Al correr 'npm install' o 'npm run dev' aquí en 'formacion', instala y levanta automáticamente el Backend (Node.js) y el Frontend (Vue 3).",
+  "scripts": {
+    "postinstall": "npm --prefix ./backend install && npm --prefix ./frontend install",
+    "originkit": "npx originkit@latest add hero-61 --prompt",
+    "dev": "node ./arrancar_todo.js",
+    "desarrollo": "node ./arrancar_todo.js",
+    "dev:frontend": "npm --prefix ./frontend run dev",
+    "dev:backend": "npm --prefix ./backend run dev",
+    "github": "node ./subir_a_github.js"
+  },
+  "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "postcss": "^8.5.33",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.187.0"
+  }
+}

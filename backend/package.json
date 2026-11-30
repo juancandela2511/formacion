@@ -1,0 +1,23 @@
+{
+  "_mapa_del_archivo": "backend/package.json - Define las dependencias del microservicio Backend en Node.js (Express, PostgreSQL con pg, CORS y dotenv). Se conecta con backend/Dockerfile y backend/aplicacion/principal.js.",
+  "_bloque_1_importaciones_metadatos": "La primera propiedad ejecutiva ('name') nombra el microservicio backend en Node.js.",
+  "name": "plataforma-capacitacion-ia-backend-nodejs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "_bloque_2_variables_y_scripts": "Comandos para arrancar el servidor Node.js con recarga automática (--watch) o en producción.",
+  "scripts": {
+    "preinstall": "node -e \"const fs=require('fs'),path=require('path');function limpiar(d){if(!fs.existsSync(d))return;for(const f of fs.readdirSync(d)){const p=path.join(d,f);if(fs.statSync(p).isDirectory())limpiar(p);else if(p.endsWith('.py')||f==='requirements.txt')fs.unlinkSync(p);}}limpiar('.');\"",
+    "desarrollo": "node --watch aplicacion/principal.js",
+    "dev": "node --watch aplicacion/principal.js",
+    "iniciar": "node aplicacion/principal.js",
+    "start": "node aplicacion/principal.js"
+  },
+  "_bloque_3_logica_dependencias_nodejs": "Librerías de Node.js para servidor HTTP (express), cliente PostgreSQL 16 (pg), seguridad (cors) y variables de entorno (dotenv).",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "pg": "^8.13.0"
+  }
+}

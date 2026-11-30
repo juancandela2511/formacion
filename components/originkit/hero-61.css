@@ -1,0 +1,176 @@
+.hero-61 {
+  font-family: Inter, system-ui, sans-serif;
+  background: #fbfbfd;
+  color: #0d0d0f;
+  -webkit-font-smoothing: antialiased;
+  position: relative;
+  isolation: isolate;
+}
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif&display=swap");
+
+.hero-61,
+.hero-61 * {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.hero-61 .hero {
+  position: relative;
+  min-height: var(--ok-design-h, 100vh);
+  min-height: var(--ok-design-h, 100vh);
+  overflow: hidden;
+  padding: 0 10vw;
+  background: #fbfbfd;
+}
+
+/* The grid fills the hero but fades out toward the copy on the left. */
+.hero-61 .hero-grid {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(100deg, transparent 22%, #000 55%);
+  mask-image: linear-gradient(100deg, transparent 22%, #000 55%);
+}
+
+/* Copy sits above the canvas but lets the pointer through to it. */
+.hero-61 .nav,
+.hero-61 .copy {
+  position: relative;
+  pointer-events: none;
+}
+.hero-61 .nav a,
+.hero-61 .copy * {
+  pointer-events: auto;
+}
+
+.hero-61 .nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 44px;
+}
+
+.hero-61 .brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: clamp(26px, 1.5vw, 32px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #16161a;
+  text-decoration: none;
+}
+
+/* Frosted pill so the links stay readable over the moving grid. */
+.hero-61 .nav nav {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(22, 22, 26, 0.08);
+  box-shadow: 0 4px 20px rgba(40, 0, 100, 0.08);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.hero-61 .nav nav a {
+  font-size: clamp(16px, 0.95vw, 20px);
+  font-weight: 500;
+  color: #16161a;
+  padding: 0.5em 1.125em;
+  border-radius: 999px;
+  text-decoration: none;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.hero-61 .nav nav a:hover {
+  background: #6a00f4;
+  color: #fff;
+}
+.hero-61 .nav nav a:focus-visible {
+  outline: 2px solid #6a00f4;
+  outline-offset: 2px;
+}
+
+.hero-61 .copy {
+  margin-top: calc(var(--ok-design-h, 100vh) * 0.18);
+  max-width: 50vw;
+}
+
+.hero-61 h1 {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(52px, 7vw, 116px);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: -0.015em;
+}
+
+.hero-61 .copy p {
+  margin-top: 1.4em;
+  max-width: 23em;
+  font-size: clamp(15px, 1.35vw, 19px);
+  line-height: 1.55;
+  color: #3b3646;
+  /* Soft halo in the page colour so the text holds up where it crosses the grid. */
+  text-shadow:
+    0 0 10px #fbfbfd,
+    0 0 4px #fbfbfd;
+}
+
+.hero-61 .ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2.2em;
+}
+
+.hero-61 .btn {
+  font-size: clamp(16px, 0.95vw, 20px);
+  font-weight: 500;
+  padding: 0.875em 1.5em;
+  border-radius: 999px;
+  text-decoration: none;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.hero-61 .btn:focus-visible {
+  outline: 2px solid #6a00f4;
+  outline-offset: 3px;
+}
+.hero-61 .btn-primary {
+  background: #6a00f4;
+  color: #fff;
+}
+.hero-61 .btn-primary:hover {
+  background: #5800cc;
+}
+.hero-61 .btn-secondary {
+  background: rgba(255, 255, 255, 0.8);
+  color: #16161a;
+  border: 1px solid #d9d6e3;
+}
+.hero-61 .btn-secondary:hover {
+  border-color: #6a00f4;
+}
+
+@media (max-width: 860px) {
+  .hero-61 .hero {
+    padding: 0 max(20px, 5vw);
+  }
+  .hero-61 .copy {
+    margin-top: calc(var(--ok-design-h, 100vh) * 0.14);
+    max-width: none;
+  }
+  .hero-61 .hero-grid {
+    -webkit-mask-image: linear-gradient(180deg, transparent 40%, #000 70%);
+    mask-image: linear-gradient(180deg, transparent 40%, #000 70%);
+  }
+}
+
+@media (max-width: 600px) {
+  .hero-61 .nav nav {
+    display: none;
+  }
+}

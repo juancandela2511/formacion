@@ -1,0 +1,109 @@
+# ==============================================================================
+# MAPA DEL ARCHIVO: docker-compose.yml
+# ------------------------------------------------------------------------------
+# ¿Qué hace exactamente este archivo en el sistema?
+#   Actúa como el director de orquesta de toda la plataforma empresarial.
+#   Levanta y conecta en red los 4 contenedores independientes:
+#   1. base_datos (PostgreSQL 16)
+#   2. ollama (Motor de Inteligencia Artificial local)
+#   3. backend (API en Node.js + Express + pg)
+#   4. frontend (Interfaz web en Vue 3 + Vite + Tailwind CSS)
+#
+# ¿Con qué otros archivos se conecta?
+#   - Lee variables desde: `.env` (o valores por defecto definidos en `.env.ejemplo`).
+#   - Construye el servicio `backend` (Node.js) usando: `backend/Dockerfile`.
+#   - Construye el servicio `frontend` (Vue 3) usando: `frontend/Dockerfile`.
+# ==============================================================================
+
+# [BLOQUE 1 - IMPORTACIONES / DEFINICIÓN DE SERVICIOS]:
+# Aquí traemos las imágenes oficiales de Docker Hub (postgres y ollama) y
+# referenciamos las carpetas locales (`./backend` y `./frontend`) para construirlas.
+# La primera línea ejecutiva (`services:`) le indica a Docker Compose que a
+# continuación declararemos los contenedores que conforman nuestra arquitectura.
+services:
+
+  # [BLOQUE 2 - VARIABLES Y ESTADOS DE PERSISTENCIA (BASE DE DATOS Y OLLAMA)]:
+  # Aquí configuramos los servicios que guardan datos permanentes en el disco
+  # duro para que no se borren al apagar los contenedores.
+  base_datos:
+    image: postgres:16-alpine
+    container_name: plataforma_base_datos
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${BD_USUARIO:-admin_capacitacion}
+      POSTGRES_PASSWORD: ${BD_CLAVE:-clave_segura_123}
+      POSTGRES_DB: ${BD_NOMBRE:-bd_capacitacion_ia}
+    ports:
+      - "${PUERTO_BD:-5432}:5432"
+    volumes:
+      - datos_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BD_USUARIO:-admin_capacitacion} -d ${BD_NOMBRE:-bd_capacitacion_ia}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - red_capacitacion
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: plataforma_ollama_ia
+    restart: unless-stopped
+    ports:
+      - "${PUERTO_OLLAMA:-11434}:11434"
+    volumes:
+      - datos_ollama:/root/.ollama
+    networks:
+      - red_capacitacion
+
+  # [BLOQUE 3 - LÓGICA Y FUNCIONES (MICROSERVICIO BACKEND EN NODE.JS)]:
+  # Aquí configuramos el servidor de Node.js + Express que procesa el login,
+  # calcula las métricas de rachas/afinidad y se comunica con PostgreSQL y Ollama.
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: plataforma_backend_nodejs
+    restart: unless-stopped
+    environment:
+      PUERTO_BACKEND: 8000
+      URL_BASE_DATOS: postgresql://${BD_USUARIO:-admin_capacitacion}:${BD_CLAVE:-clave_segura_123}@base_datos:5432/${BD_NOMBRE:-bd_capacitacion_ia}
+      URL_OLLAMA: http://ollama:11434
+      MODELO_OLLAMA: ${MODELO_OLLAMA:-qwen2.5:3b}
+      CLAVE_SECRETA_JWT: ${CLAVE_SECRETA_JWT:-secreto_super_seguro_empresarial_2026}
+      PUNTAJE_META_APROBACION: ${PUNTAJE_META_APROBACION:-500}
+    ports:
+      - "${PUERTO_BACKEND:-8000}:8000"
+    depends_on:
+      base_datos:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks:
+      - red_capacitacion
+
+  # [BLOQUE 4 - EXPORTACIÓN / INTERFAZ (MICROSERVICIO FRONTEND VUE 3)]:
+  # Aquí exponemos la aplicación web Vue 3 hacia el navegador del usuario en el
+  # puerto 5173 y definimos las redes y volúmenes compartidos del sistema.
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: plataforma_frontend_vue
+    restart: unless-stopped
+    environment:
+      VITE_URL_API: http://localhost:${PUERTO_BACKEND:-8000}
+    ports:
+      - "${PUERTO_FRONTEND:-5173}:5173"
+    depends_on:
+      - backend
+    networks:
+      - red_capacitacion
+
+volumes:
+  datos_postgres:
+  datos_ollama:
+
+networks:
+  red_capacitacion:
+    driver: bridge
