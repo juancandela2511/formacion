@@ -1,0 +1,23 @@
+{
+  "//_mapa_del_archivo": "frontend/tsconfig.json - Configura el compilador TypeScript exclusivamente para Vue 3 (<script setup lang='ts'>) y Vite. Se conecta con todos los archivos de frontend/src/.",
+  "//_bloque_1_importaciones_compilador": "La primera propiedad ejecutiva ('compilerOptions') define cómo TypeScript valida los tipos en español.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "module": "ESNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "preserve",
+    "strict": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": true
+  },
+  "//_bloque_4_exportacion_archivos_incluidos": "Aquí indicamos que analice todos los archivos .ts y .vue dentro de src/.",
+  "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue"]
+}

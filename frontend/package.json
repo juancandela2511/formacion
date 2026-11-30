@@ -1,0 +1,28 @@
+{
+  "_mapa_del_archivo": "frontend/package.json - Define exclusivamente las dependencias de Vue 3 (Composition API), Vite, TypeScript y Tailwind CSS. Se conecta con frontend/Dockerfile y frontend/vite.config.ts.",
+  "_bloque_1_importaciones_metadatos": "La primera clave ejecutiva ('name') identifica el paquete del microservicio frontend en Vue 3.",
+  "name": "plataforma-capacitacion-ia-frontend-vue",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "_bloque_2_variables_y_comandos": "Scripts en español y estándar para levantar el servidor Vite y compilar TypeScript + Vue 3.",
+  "scripts": {
+    "desarrollo": "node ./node_modules/vite/bin/vite.js",
+    "dev": "node ./node_modules/vite/bin/vite.js",
+    "construir": "node ./node_modules/vite/bin/vite.js build",
+    "build": "node ./node_modules/vite/bin/vite.js build",
+    "vista_previa": "node ./node_modules/vite/bin/vite.js preview"
+  },
+  "_bloque_3_logica_dependencias_vue": "Librería principal de Vue 3 para reactividad y componentes <script setup lang='ts'>.",
+  "dependencies": {
+    "@vitejs/plugin-vue": "^5.1.4",
+    "three": "^0.187.0",
+    "vite": "^5.4.10",
+    "vue": "^3.5.46"
+  },
+  "_bloque_4_exportacion_herramientas_compilacion": "Herramientas de desarrollo para TypeScript y validación de componentes Vue 3.",
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vue-tsc": "^2.1.6"
+  }
+}

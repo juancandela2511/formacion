@@ -1,0 +1,40 @@
+<!-- ============================================================================
+MAPA DEL ARCHIVO: frontend/index.html
+---------------------------------------------------------------------------------
+¿Qué hace exactamente este archivo en el sistema?
+  Es la página HTML anfitriona donde se monta la aplicación Vue 3 y donde se
+  habilita Tailwind CSS para ofrecer un diseño limpio, moderno y responsivo.
+
+¿Con qué otros archivos se conecta?
+  - Carga el módulo de arranque de Vue 3: `frontend/src/principal.ts`.
+  - Provee el contenedor `<div id="aplicacion">` donde se pinta `Aplicacion.vue`.
+============================================================================= -->
+
+<!-- [BLOQUE 1 - IMPORTACIONES / CABECERA HTML5]:
+Aquí declaramos el documento HTML5 en idioma español y cargamos Tailwind CSS.
+La primera línea ejecutiva (`<!doctype html>`) activa el modo estándar moderno en el navegador. -->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plataforma Empresarial de Evaluación Adaptativa con IA (Vue 3)</title>
+    <!-- Tipografía Serif elegante estilo Hero 61 (Instrument Serif / Playfair Display) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <!-- [BLOQUE 2 - VARIABLES Y ESTADOS DE DISEÑO (TAILWIND CSS)]:
+    Cargamos el motor de estilos utilitarios Tailwind CSS para diseño responsivo. -->
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+
+  <!-- [BLOQUE 3 - LÓGICA Y CONTENEDOR DE MONTAJE DE VUE 3]:
+  Aquí definimos el nodo `#aplicacion` donde Vue 3 inyectará las vistas de los 4 roles. -->
+  <body class="bg-slate-50 text-slate-800 antialiased selection:bg-indigo-600 selection:text-white">
+    <div id="aplicacion"></div>
+
+    <!-- [BLOQUE 4 - EXPORTACIÓN / INTERFAZ DE ARRANQUE]:
+    Aquí conectamos el archivo TypeScript principal de Vue 3. -->
+    <script type="module" src="/src/principal.ts"></script>
+  </body>
+</html>
