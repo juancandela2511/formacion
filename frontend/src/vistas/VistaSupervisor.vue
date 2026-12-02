@@ -64,7 +64,7 @@ async function cargarDatosVelador(): Promise<void> {
     const resultados = await Promise.allSettled([
       clienteApi.obtenerResumenSupervisor(incluir),
       clienteApi.listarAreas(),
-      clienteApi.listarUsuarios(),
+      clienteApi.listarUsuarios(true),
       clienteApi.listarInformesEspana(),
       clienteApi.obtenerAnaliticaSenior(incluir),
     ])

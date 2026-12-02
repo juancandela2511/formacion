@@ -12,8 +12,33 @@ import { PERMISOS_POR_DEFECTO, RolUsuario } from '../modelos/usuario.js'
 const ROLES_VALIDOS = Object.values(RolUsuario)
 
 export function validarPeticionInicioSesion(cuerpo = {}) {
-  const identificador = String(cuerpo.identificador_acceso || '').trim()
-  const clave = String(cuerpo.clave_acceso || '')
+  let datos = cuerpo
+  if (typeof datos === 'string') {
+    try {
+      datos = JSON.parse(datos)
+    } catch {
+      datos = {}
+    }
+  }
+  datos = datos && typeof datos === 'object' ? datos : {}
+
+  const identificador = String(
+    datos.identificador_acceso ||
+      datos.identificador ||
+      datos.usuario ||
+      datos.correo ||
+      datos.email ||
+      datos.cedula ||
+      '',
+  ).trim()
+  const clave = String(
+    datos.clave_acceso ||
+      datos.clave ||
+      datos.contrasena ||
+      datos['contraseña'] ||
+      datos.password ||
+      '',
+  )
 
   if (identificador.length < 2) {
     throw new Error('Debes ingresar un correo, usuario o número de cédula válido.')
@@ -61,7 +86,7 @@ export function validarPeticionCrearUsuario(cuerpo = {}) {
   }
 }
 
-export function formatearRespuestaUsuario(filaUsuario) {
+export function formatearRespuestaUsuario(filaUsuario, incluirClave = false) {
   let permisos = filaUsuario.permisos
   if (!Array.isArray(permisos)) {
     try {
@@ -85,7 +110,7 @@ export function formatearRespuestaUsuario(filaUsuario) {
     }
   }
 
-  return {
+  const respuesta = {
     id: Number(filaUsuario.id),
     identificador_acceso: filaUsuario.identificador_acceso,
     nombre_completo: filaUsuario.nombre_completo,
@@ -97,6 +122,10 @@ export function formatearRespuestaUsuario(filaUsuario) {
     tomar_en_cuenta_quiz_diario: Boolean(filaUsuario.tomar_en_cuenta_quiz_diario),
     fecha_registro: filaUsuario.fecha_registro,
   }
+  if (incluirClave) {
+    respuesta.clave_acceso = filaUsuario.clave_acceso || ''
+  }
+  return respuesta
 }
 
 export default {

@@ -20,6 +20,7 @@ export interface UsuarioAutenticado {
   id: number
   identificador_acceso: string
   nombre_completo: string
+  clave_acceso?: string
   rol: RolUsuario
   activo: boolean
   permisos?: string[]

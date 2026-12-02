@@ -50,7 +50,15 @@ const aplicacionApi = express()
 const fechaInicioServidor = new Date()
 
 aplicacionApi.use(cors())
-aplicacionApi.use(express.json({ limit: '25mb' }))
+aplicacionApi.use(
+  express.json({
+    limit: '25mb',
+    type: (req) => {
+      const ct = String(req.headers['content-type'] || '').toLowerCase()
+      return !ct || ct.includes('json') || ct.includes('text/plain')
+    },
+  }),
+)
 aplicacionApi.use(express.urlencoded({ extended: true, limit: '25mb' }))
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES (VERIFICACIÓN INTEGRAL DE TODO EL SISTEMA)]:

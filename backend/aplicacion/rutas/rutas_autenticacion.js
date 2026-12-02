@@ -21,6 +21,7 @@ import {
 } from '../esquemas/autenticacion.js'
 import {
   RolUsuario,
+  actualizarDatosCompletosUsuario,
   actualizarPermisosYRolUsuario,
   buscarUsuarioPorIdentificador,
   insertarNuevoUsuario,
@@ -112,10 +113,34 @@ enrutadorAutenticacion.put('/usuarios/:id/permisos', async (req, res) => {
   }
 })
 
-enrutadorAutenticacion.get('/usuarios', async (_req, res) => {
+enrutadorAutenticacion.put('/usuarios/:id', async (req, res) => {
   try {
+    const cuerpo = req.body || {}
+    const actualizado = await actualizarDatosCompletosUsuario(req.params.id, {
+      identificador_acceso: cuerpo.identificador_acceso,
+      nombre_completo: cuerpo.nombre_completo,
+      clave_acceso: cuerpo.clave_acceso,
+      rol: cuerpo.rol,
+      activo: cuerpo.activo,
+      permisos: cuerpo.permisos,
+      areas_asignadas: cuerpo.areas_asignadas,
+      area_sugerida_formador: cuerpo.area_sugerida_formador,
+      tomar_en_cuenta_quiz_diario: cuerpo.tomar_en_cuenta_quiz_diario,
+    })
+    if (!actualizado) {
+      return res.status(404).json({ detail: 'El usuario solicitado no existe.' })
+    }
+    return res.json(formatearRespuestaUsuario(actualizado, true))
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
+enrutadorAutenticacion.get('/usuarios', async (req, res) => {
+  try {
+    const incluirClaves = String(req.query.incluir_claves || '') === 'true'
     const usuarios = await listarTodosLosUsuarios()
-    return res.json(usuarios.map(formatearRespuestaUsuario))
+    return res.json(usuarios.map((u) => formatearRespuestaUsuario(u, incluirClaves)))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }

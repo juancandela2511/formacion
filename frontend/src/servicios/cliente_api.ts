@@ -50,14 +50,17 @@ import type {
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí definimos la dirección base del servidor backend en Node.js (puerto 8000 o dominio/IP en red/internet).
+const ENV_URL_API = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_URL_API
 const URL_BASE_API: string =
-  (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_URL_API ||
-  (typeof window !== 'undefined' &&
-  window.location.hostname &&
-  window.location.hostname !== 'localhost' &&
-  window.location.hostname !== '127.0.0.1'
-    ? `${window.location.protocol}//${window.location.hostname}:8000`
-    : 'http://localhost:8000')
+  ENV_URL_API === 'MISMO_ORIGEN'
+    ? ''
+    : ENV_URL_API ||
+      (typeof window !== 'undefined' &&
+      window.location.hostname &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1'
+        ? `${window.location.protocol}//${window.location.hostname}:8000`
+        : 'http://localhost:8000')
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES (CLIENTE HTTP FETCH)]:
 // Aquí encapsulamos las peticiones JSON con manejo de errores centralizado.
@@ -102,8 +105,29 @@ export const clienteApi = {
       body: JSON.stringify(datos),
     })
   },
-  listarUsuarios() {
-    return peticionHttp<UsuarioAutenticado[]>('/api/autenticacion/usuarios')
+  editarUsuarioCompleto(
+    usuarioId: number,
+    datos: {
+      identificador_acceso?: string
+      nombre_completo?: string
+      clave_acceso?: string
+      rol?: RolUsuario
+      activo?: boolean
+      permisos?: string[]
+      areas_asignadas?: string[]
+      area_sugerida_formador?: string
+      tomar_en_cuenta_quiz_diario?: boolean
+    },
+  ) {
+    return peticionHttp<UsuarioAutenticado>(`/api/autenticacion/usuarios/${usuarioId}`, {
+      method: 'PUT',
+      body: JSON.stringify(datos),
+    })
+  },
+  listarUsuarios(incluirClaves = false) {
+    return peticionHttp<UsuarioAutenticado[]>(
+      `/api/autenticacion/usuarios${incluirClaves ? '?incluir_claves=true' : ''}`,
+    )
   },
   listarAreas() {
     return peticionHttp<AreaCapacitacion[]>('/api/coordinador/areas')

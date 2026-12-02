@@ -120,7 +120,7 @@ async function cargarTodoFormador(): Promise<void> {
       clienteApi.listarAreas(),
       clienteApi.listarMetricasTodosLosAprendices(incluir),
       clienteApi.listarAlertasColectivasFormador(incluir),
-      clienteApi.listarUsuarios(),
+      clienteApi.listarUsuarios(true),
       clienteApi.obtenerConfiguracionQuiz(),
       clienteApi.listarInformesEspana(),
       clienteApi.obtenerAnaliticaSenior(incluir),

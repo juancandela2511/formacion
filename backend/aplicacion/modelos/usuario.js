@@ -233,6 +233,105 @@ export async function actualizarPermisosYRolUsuario(
   return normalizarUsuario(u)
 }
 
+export async function actualizarDatosCompletosUsuario(
+  usuarioId,
+  {
+    identificador_acceso,
+    nombre_completo,
+    clave_acceso,
+    rol,
+    activo,
+    permisos,
+    areas_asignadas,
+    area_sugerida_formador,
+    tomar_en_cuenta_quiz_diario,
+  },
+) {
+  const idNum = Number(usuarioId)
+  const existente = await buscarUsuarioPorId(idNum)
+  if (!existente) return null
+
+  const nuevoIdentificador =
+    identificador_acceso !== undefined && String(identificador_acceso).trim().length >= 2
+      ? String(identificador_acceso).trim()
+      : existente.identificador_acceso
+  const nuevoNombre =
+    nombre_completo !== undefined && String(nombre_completo).trim().length >= 2
+      ? String(nombre_completo).trim()
+      : existente.nombre_completo
+  const nuevaClave =
+    clave_acceso !== undefined && String(clave_acceso).length > 0
+      ? String(clave_acceso)
+      : existente.clave_acceso
+  const nuevoRol = rol || existente.rol
+  const nuevoActivo = activo !== undefined ? Boolean(activo) : existente.activo
+  const nuevosPermisos = Array.isArray(permisos) ? permisos : existente.permisos
+  const nuevasAreas = Array.isArray(areas_asignadas)
+    ? areas_asignadas
+    : existente.areas_asignadas || []
+  const nuevaAreaSugerida =
+    area_sugerida_formador !== undefined
+      ? String(area_sugerida_formador)
+      : existente.area_sugerida_formador || ''
+  const nuevoTomarQuizDiario =
+    tomar_en_cuenta_quiz_diario !== undefined
+      ? Boolean(tomar_en_cuenta_quiz_diario)
+      : Boolean(existente.tomar_en_cuenta_quiz_diario)
+
+  // Verificar que el identificador no pertenezca a otro usuario
+  if (nuevoIdentificador.toLowerCase() !== String(existente.identificador_acceso).toLowerCase()) {
+    const otro = await buscarUsuarioPorIdentificador(nuevoIdentificador)
+    if (otro && Number(otro.id) !== idNum) {
+      throw new Error(`El usuario o cédula '${nuevoIdentificador}' ya pertenece a otra cuenta.`)
+    }
+  }
+
+  const permisosJson = JSON.stringify(nuevosPermisos)
+  const areasJson = JSON.stringify(nuevasAreas)
+
+  if (estadoConexionBd.usandoPostgres) {
+    const res = await ejecutarConsulta(
+      `UPDATE usuarios
+       SET identificador_acceso = $1,
+           nombre_completo = $2,
+           clave_acceso = $3,
+           rol = $4,
+           activo = $5,
+           permisos_json = $6,
+           areas_asignadas_json = $7,
+           area_sugerida_formador = $8,
+           tomar_en_cuenta_quiz_diario = $9
+       WHERE id = $10 RETURNING *`,
+      [
+        nuevoIdentificador,
+        nuevoNombre,
+        nuevaClave,
+        nuevoRol,
+        nuevoActivo,
+        permisosJson,
+        areasJson,
+        nuevaAreaSugerida,
+        nuevoTomarQuizDiario,
+        idNum,
+      ],
+    )
+    return normalizarUsuario(res.rows[0])
+  }
+
+  const u = estadoConexionBd.memoria.usuarios.find((item) => item.id === idNum)
+  if (!u) return null
+  u.identificador_acceso = nuevoIdentificador
+  u.nombre_completo = nuevoNombre
+  u.clave_acceso = nuevaClave
+  u.rol = nuevoRol
+  u.activo = nuevoActivo
+  u.permisos_json = permisosJson
+  u.areas_asignadas_json = areasJson
+  u.area_sugerida_formador = nuevaAreaSugerida
+  u.tomar_en_cuenta_quiz_diario = nuevoTomarQuizDiario
+  return normalizarUsuario(u)
+}
+
 export default {
   RolUsuario,
   PERMISOS_POR_DEFECTO,

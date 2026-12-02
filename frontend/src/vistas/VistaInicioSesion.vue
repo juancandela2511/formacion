@@ -129,6 +129,7 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
           <span>Descargar App para PC</span>
           <span class="etiqueta-liviana">Ultraligera · Windows</span>
         </button>
+        <span class="etiqueta-version">Versión 1</span>
       </footer>
     </section>
   </div>
@@ -209,7 +210,8 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
 .hero-61 .btn-primary:hover { background: #1e2270; }
 .hero-61 .btn-secondary { background: rgba(255, 255, 255, 0.92); color: #16161a; border: 1px solid #cbd5e1; }
 .hero-61 .btn-secondary:hover { border-color: #282d8c; color: #282d8c; }
-.hero-61 .barra-app-pc { display: flex; align-items: center; padding-top: 24px; }
+.hero-61 .barra-app-pc { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 24px; }
+.hero-61 .etiqueta-version { font-size: 11px; font-weight: 600; color: #64748b; background: rgba(255, 255, 255, 0.85); padding: 4px 10px; border-radius: 999px; border: 1px solid #e2e8f0; }
 .hero-61 .btn-app-pc { display: inline-flex; align-items: center; gap: 10px; padding: 11px 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.95); border: 1.5px solid #c7d2fe; color: #282d8c; font-size: 14px; font-weight: 700; text-decoration: none; box-shadow: 0 8px 24px -8px rgba(40, 45, 140, 0.22); transition: all 0.2s; }
 .hero-61 .btn-app-pc:hover { background: #282d8c; color: #ffffff; border-color: #282d8c; transform: translateY(-2px); }
 .hero-61 .icono-pc { width: 18px; height: 18px; flex-shrink: 0; }

@@ -95,7 +95,8 @@ async function dispararNotificacionNativaWindows(item: ItemVisualizacionPublicac
 
   const meta = obtenerEstilosCategoria(item.categoria_notificacion)
   const titulo = `[${meta.etiqueta}] ${item.titulo}`
-  const cuerpo = item.texto || 'Pulsa aquí para abrir y confirmar leído.'
+  const cuerpo = item.texto || 'Pulsa Confirmar Leído para registrar tu lectura.'
+  const u = usuarioActual.value
 
   try {
     if ('serviceWorker' in navigator) {
@@ -106,7 +107,21 @@ async function dispararNotificacionNativaWindows(item: ItemVisualizacionPublicac
           icon: '/icono-app-pc.svg',
           tag: item.clave,
           requireInteraction: true,
-        })
+          actions: [{ action: 'confirmar', title: '✓ Confirmar Leído' }],
+          data: u
+            ? {
+                clave: item.clave,
+                urlConfirmar: `${clienteApi.obtenerUrlDescargaAppPc().replace('/api/coordinador/descargar-app-pc', '')}/api/coordinador/notificaciones/${encodeURIComponent(item.clave)}/confirmar-lectura`,
+                payload: {
+                  usuario_id: u.id,
+                  identificador_acceso: u.identificador_acceso,
+                  nombre_completo: u.nombre_completo,
+                  rol: u.rol,
+                  origen_confirmacion: esModoAppPc.value ? 'app_pc' : 'web',
+                },
+              }
+            : {},
+        } as NotificationOptions)
         return
       }
     }
@@ -139,9 +154,14 @@ async function consultarNotificacionesPendientes(): Promise<void> {
     colaPendientes.value = lista
 
     if (lista.length > 0) {
-      dispararNotificacionNativaWindows(lista[0])
+      // Solo disparamos toast nativo si la ventana está minimizada/oculta; si está visible ya se muestra la tarjeta fija
+      if (document.hidden) {
+        dispararNotificacionNativaWindows(lista[0])
+      }
       if (esModoAppPc.value) {
         try {
+          window.resizeTo(435, 395)
+          window.moveTo(Math.max(12, (window.screen?.availWidth || 1280) - 450), 16)
           window.focus()
         } catch {
           // Silencioso
@@ -209,6 +229,13 @@ watch(estaAutenticado, (logueado) => {
 onMounted(() => {
   if (estaAutenticado.value) {
     arrancarPolling()
+  }
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev.data?.tipo === 'notificacion_confirmada_sw') {
+        consultarNotificacionesPendientes()
+      }
+    })
   }
 })
 
@@ -325,8 +352,13 @@ onBeforeUnmount(() => {
   ========================================================================== -->
   <aside
     v-if="estaAutenticado && notificacionActual"
-    class="fixed top-4 right-4 z-[9999] w-[calc(100vw-2rem)] max-w-[405px] overflow-hidden rounded-[1.5rem] border-2 bg-white shadow-2xl"
-    :class="obtenerEstilosCategoria(notificacionActual.categoria_notificacion).borde"
+    class="z-[9999] w-[calc(100vw-2rem)] max-w-[405px] overflow-hidden rounded-[1.5rem] border-2 bg-white shadow-2xl"
+    :class="[
+      esModoAppPc
+        ? 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'
+        : 'fixed top-4 right-4',
+      obtenerEstilosCategoria(notificacionActual.categoria_notificacion).borde,
+    ]"
   >
     <div
       class="px-5 py-4 text-white"

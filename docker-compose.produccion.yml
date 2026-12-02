@@ -1,0 +1,153 @@
+# ==============================================================================
+# DESPLIEGUE ÓPTIMO EN SERVIDOR DE PRODUCCIÓN (Docker SOLO como encapsulador)
+# ------------------------------------------------------------------------------
+# PRINCIPIO DE SEGURIDAD Y PERSISTENCIA:
+#   - 100% de los datos de PostgreSQL viven en la carpeta física del servidor:
+#       ./datos_servidor/postgres
+#   - 100% de los modelos de IA Ollama viven en la carpeta física del servidor:
+#       ./datos_servidor/ollama
+#   - Copias de seguridad diarias en texto plano (.sql) viven en:
+#       ./datos_servidor/backups
+#   - Si pierdes acceso a Docker, borras contenedores o reinstalas Docker,
+#     TODOS tus datos, modelos y backups siguen intactos en el disco del servidor.
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. BASE DE DATOS POSTGRESQL 16 (encapsulada, datos físicos en disco)
+  # ----------------------------------------------------------------------------
+  base_datos:
+    image: postgres:16-alpine
+    container_name: contigo_postgres_prod
+    restart: always
+    environment:
+      POSTGRES_USER: ${BD_USUARIO:-admin_capacitacion}
+      POSTGRES_PASSWORD: ${BD_CLAVE:?Define BD_CLAVE en tu archivo .env}
+      POSTGRES_DB: ${BD_NOMBRE:-bd_capacitacion_ia}
+    # Solo accesible desde el propio servidor (127.0.0.1), cerrado hacia internet
+    ports:
+      - "127.0.0.1:${PUERTO_BD_HOST:-5434}:5432"
+    volumes:
+      - ./datos_servidor/postgres:/var/lib/postgresql/data
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${BD_USUARIO:-admin_capacitacion} -d ${BD_NOMBRE:-bd_capacitacion_ia}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - red_contigo
+
+  # ----------------------------------------------------------------------------
+  # 1B. RESPALDO AUTOMÁTICO DIARIO EN .SQL PLANO (independiente de Docker)
+  # Si alguna vez dejas de usar Docker, restauras backup_ultimo.sql en cualquier
+  # PostgreSQL nativo en segundos.
+  # ----------------------------------------------------------------------------
+  respaldo_bd:
+    image: postgres:16-alpine
+    container_name: contigo_respaldo_bd
+    restart: always
+    depends_on:
+      base_datos:
+        condition: service_healthy
+    environment:
+      PGHOST: base_datos
+      PGUSER: ${BD_USUARIO:-admin_capacitacion}
+      PGPASSWORD: ${BD_CLAVE:?Define BD_CLAVE en tu archivo .env}
+      PGDATABASE: ${BD_NOMBRE:-bd_capacitacion_ia}
+    volumes:
+      - ./datos_servidor/backups:/backups
+    mem_limit: 128m
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          FECHA=$$(date +%Y%m%d_%H%M%S)
+          pg_dump --clean --if-exists > /backups/backup_$${FECHA}.sql && cp /backups/backup_$${FECHA}.sql /backups/backup_ultimo.sql
+          ls -1t /backups/backup_2*.sql 2>/dev/null | tail -n +15 | xargs -r rm -f
+          sleep 86400
+        done
+    networks:
+      - red_contigo
+
+  # ----------------------------------------------------------------------------
+  # 2. INTELIGENCIA ARTIFICIAL OLLAMA (encapsulada, modelos en disco real)
+  # Optimizada para servidor de 8 GB RAM (1 modelo cargado, 1 petición paralela)
+  # ----------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: contigo_ollama_prod
+    restart: always
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_MAX_LOADED_MODELS: 1
+      OLLAMA_NUM_PARALLEL: 1
+    # Solo accesible internamente (127.0.0.1), cerrado hacia internet
+    ports:
+      - "127.0.0.1:${PUERTO_OLLAMA_HOST:-11436}:11434"
+    volumes:
+      - ./datos_servidor/ollama:/root/.ollama
+    mem_limit: 4096m
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    networks:
+      - red_contigo
+
+  # ----------------------------------------------------------------------------
+  # 3. BACKEND NODE.JS (Producción — sirve API + Contigo_Notificaciones_PC.exe)
+  # ----------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    container_name: contigo_backend_prod
+    restart: always
+    environment:
+      NODE_ENV: production
+      PUERTO_BACKEND: 8000
+      URL_BASE_DATOS: postgresql://${BD_USUARIO:-admin_capacitacion}:${BD_CLAVE}@base_datos:5432/${BD_NOMBRE:-bd_capacitacion_ia}
+      URL_OLLAMA: http://ollama:11434
+      MODELO_OLLAMA: ${MODELO_OLLAMA:-qwen2.5:3b}
+      CLAVE_SECRETA_JWT: ${CLAVE_SECRETA_JWT:?Define CLAVE_SECRETA_JWT en tu archivo .env}
+      PUNTAJE_META_APROBACION: ${PUNTAJE_META_APROBACION:-500}
+    volumes:
+      # Montaje en vivo para poder actualizar Contigo_Notificaciones_PC.exe sin reconstruir Docker
+      - ./backend/publico:/app/publico:ro
+    ports:
+      - "127.0.0.1:${PUERTO_BACKEND_HOST:-8002}:8000"
+    depends_on:
+      base_datos:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    mem_limit: 768m
+    networks:
+      - red_contigo
+
+  # ----------------------------------------------------------------------------
+  # 4. FRONTEND VUE 3 + NGINX (Único puerto público, proxy automático /api/)
+  # ----------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_URL_API: MISMO_ORIGEN
+    container_name: contigo_frontend_prod
+    restart: always
+    ports:
+      - "${PUERTO_PUBLICO_WEB:-8090}:80"
+    depends_on:
+      - backend
+    mem_limit: 128m
+    networks:
+      - red_contigo
+
+networks:
+  red_contigo:
+    driver: bridge

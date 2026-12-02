@@ -139,6 +139,10 @@ const totalConfirmacionesAppPc = computed<number>(() =>
   ),
 )
 
+const totalPendientesGlobales = computed<number>(() =>
+  publicaciones.value.reduce((acc, p) => acc + (p.pendientes?.length || 0), 0),
+)
+
 function obtenerMetaCategoria(cat: CategoriaNotificacionPc): {
   etiqueta: string
   claseBadge: string
@@ -206,9 +210,7 @@ onBeforeUnmount(() => {
           <h2 class="text-2xl font-black tracking-tight sm:text-3xl">
             Visualización de Publicaciones
           </h2>
-          <p class="max-w-2xl text-xs leading-relaxed text-indigo-100 sm:text-sm">
-            Consulta exactamente quiénes ya vieron y pulsaron «Confirmar Leído» en cada publicación, nuevo contenido actualizado o incidencia enviada a los computadores.
-          </p>
+          
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
@@ -221,7 +223,7 @@ onBeforeUnmount(() => {
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </svg>
-            <span>{{ mostrarEmisorRapido ? 'Cerrar emisor' : 'Enviar Aviso a PCs' }}</span>
+            <span>{{ mostrarEmisorRapido ? 'Cerrar emisor' : '' }}</span>
           </button>
 
           <button
@@ -234,7 +236,7 @@ onBeforeUnmount(() => {
               <line x1="8" y1="21" x2="16" y2="21" />
               <line x1="12" y1="17" x2="12" y2="21" />
             </svg>
-            <span>Descargar App para PC</span>
+            
           </button>
         </div>
       </div>
@@ -355,25 +357,25 @@ onBeforeUnmount(() => {
       <div class="rounded-[1.85rem] border border-slate-200 bg-white p-5 shadow-xs">
         <p class="text-[11px] font-black uppercase tracking-wider text-slate-400">Publicaciones / Avisos</p>
         <p class="mt-1.5 text-3xl font-black text-slate-900">{{ publicaciones.length }}</p>
-        <p class="mt-1 text-xs font-semibold text-slate-500">Muro, contenidos e incidencias</p>
+        
       </div>
 
       <div class="rounded-[1.85rem] border border-emerald-200 bg-white p-5 shadow-xs">
         <p class="text-[11px] font-black uppercase tracking-wider text-emerald-700">Lecturas Confirmadas</p>
         <p class="mt-1.5 text-3xl font-black text-emerald-700">{{ totalConfirmacionesGlobales }}</p>
-        <p class="mt-1 text-xs font-semibold text-slate-500">Total de confirmaciones registradas</p>
+      
       </div>
 
       <div class="rounded-[1.85rem] border border-indigo-200 bg-white p-5 shadow-xs">
         <p class="text-[11px] font-black uppercase tracking-wider text-[#26287A]">Confirmadas desde App PC</p>
         <p class="mt-1.5 text-3xl font-black text-[#26287A]">{{ totalConfirmacionesAppPc }}</p>
-        <p class="mt-1 text-xs font-semibold text-slate-500">Desde el panel emergente Windows</p>
+        
       </div>
 
-      <div class="rounded-[1.85rem] border border-sky-200 bg-white p-5 shadow-xs">
-        <p class="text-[11px] font-black uppercase tracking-wider text-sky-700">Tasa Media de Lectura</p>
-        <p class="mt-1.5 text-3xl font-black text-sky-700">{{ promedioLecturaGlobal }}%</p>
-        <p class="mt-1 text-xs font-semibold text-slate-500">Actualización automática cada 8 s</p>
+      <div class="rounded-[1.85rem] border border-amber-200 bg-white p-5 shadow-xs">
+        <p class="text-[11px] font-black uppercase tracking-wider text-amber-700">Faltan por Confirmar</p>
+        <p class="mt-1.5 text-3xl font-black text-amber-700">{{ totalPendientesGlobales }}</p>
+        <p class="mt-1 text-xs font-semibold text-slate-500">Tasa media de lectura: {{ promedioLecturaGlobal }}%</p>
       </div>
     </div>
 
@@ -480,9 +482,19 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="flex shrink-0 flex-col items-end gap-2">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
               <span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
-                {{ item.total_confirmados }} / {{ item.total_destinatarios }} vieron ({{ item.porcentaje_lectura }}%)
+                ✓ {{ item.total_confirmados }} vieron ({{ item.porcentaje_lectura }}%)
+              </span>
+              <span
+                class="rounded-full px-3 py-1 text-xs font-black"
+                :class="
+                  item.pendientes.length > 0
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-emerald-100 text-emerald-900'
+                "
+              >
+                {{ item.pendientes.length > 0 ? `Faltan ${item.pendientes.length}` : 'Todos confirmaron' }}
               </span>
               <button
                 type="button"
