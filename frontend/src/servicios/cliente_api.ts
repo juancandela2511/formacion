@@ -17,16 +17,30 @@ import type {
   AlertaColectivaFormador,
   AnaliticaSeniorCompleta,
   AreaCapacitacion,
+  BloqueContenidoInteractivo,
+  CategoriaNotificacionPc,
+  ConfiguracionEvaluaciones,
+  ConfirmacionLecturaUsuario,
   DatosCrearArea,
   DatosCrearUsuario,
   DiagnosticoCompletoSistema,
+  EscenaVideoCapsula,
+  FormatoSalidaContenido,
   InformeCierreEspana,
+  ItemVisualizacionPublicacion,
   MaterialEstudio,
+  MayorConsultaIa,
+  ModuloContenidoBloques,
   ObservacionDiariaFormador,
+  PlantillaJuegoClasico,
+  PreguntaJuegoClasico,
   PreguntaQuiz,
+  PublicacionMuro,
+  PublicacionVideo,
   ReporteMetricasAprendiz,
   RespuestaChatIa,
   RespuestaInicioSesion,
+  RespuestaVisualizacionPublicaciones,
   ResumenGlobalSupervisor,
   RolUsuario,
   SolicitudPersonalArea,
@@ -35,10 +49,15 @@ import type {
 } from '../tipos/modelos'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
-// Aquí definimos la dirección base del servidor backend en Node.js (puerto 8000).
+// Aquí definimos la dirección base del servidor backend en Node.js (puerto 8000 o dominio/IP en red/internet).
 const URL_BASE_API: string =
   (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_URL_API ||
-  'http://localhost:8000'
+  (typeof window !== 'undefined' &&
+  window.location.hostname &&
+  window.location.hostname !== 'localhost' &&
+  window.location.hostname !== '127.0.0.1'
+    ? `${window.location.protocol}//${window.location.hostname}:8000`
+    : 'http://localhost:8000')
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES (CLIENTE HTTP FETCH)]:
 // Aquí encapsulamos las peticiones JSON con manejo de errores centralizado.
@@ -69,7 +88,14 @@ export const clienteApi = {
   },
   actualizarPermisosUsuario(
     usuarioId: number,
-    datos: { rol?: RolUsuario; activo?: boolean; permisos?: string[]; areas_asignadas?: string[]; area_sugerida_formador?: string },
+    datos: {
+      rol?: RolUsuario
+      activo?: boolean
+      permisos?: string[]
+      areas_asignadas?: string[]
+      area_sugerida_formador?: string
+      tomar_en_cuenta_quiz_diario?: boolean
+    },
   ) {
     return peticionHttp<UsuarioAutenticado>(`/api/autenticacion/usuarios/${usuarioId}/permisos`, {
       method: 'PUT',
@@ -86,6 +112,12 @@ export const clienteApi = {
     return peticionHttp<AreaCapacitacion>('/api/coordinador/areas', {
       method: 'POST',
       body: JSON.stringify(datos),
+    })
+  },
+  editarAreaCapacitacion(areaId: number, nombre_area: string) {
+    return peticionHttp<AreaCapacitacion>(`/api/coordinador/areas/${areaId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ nombre_area }),
     })
   },
   crearSolicitudPersonal(datos: { area_id: number; coordinador_correo: string; coordinador_nombre: string; cantidad_personal: number; caracteristicas_personal: string }) {
@@ -123,6 +155,11 @@ export const clienteApi = {
     tipo_recurso?: TipoRecursoEstudio
     nombre_archivo?: string
     archivo_base64?: string
+    es_transversal?: boolean
+    areas_aplicacion?: string[]
+    subtema?: string
+    palabras_clave?: string
+    tipo_documento_objetivo?: string
   }) {
     return peticionHttp<MaterialEstudio>('/api/coordinador/materiales', {
       method: 'POST',
@@ -132,6 +169,148 @@ export const clienteApi = {
   eliminarMaterialEstudio(materialId: number) {
     return peticionHttp<{ eliminado: boolean; id: number; mensaje: string }>(
       `/api/coordinador/materiales/${materialId}`,
+      {
+        method: 'DELETE',
+      },
+    )
+  },
+  listarMayoresConsultasIa() {
+    return peticionHttp<MayorConsultaIa[]>('/api/coordinador/mayores-consultas-ia')
+  },
+  obtenerConfiguracionEvaluaciones() {
+    return peticionHttp<ConfiguracionEvaluaciones>('/api/coordinador/configuracion-evaluaciones')
+  },
+  actualizarConfiguracionEvaluaciones(datos: Partial<ConfiguracionEvaluaciones>) {
+    return peticionHttp<ConfiguracionEvaluaciones>('/api/coordinador/configuracion-evaluaciones', {
+      method: 'PUT',
+      body: JSON.stringify(datos),
+    })
+  },
+  generarVideoIa(datos: {
+    prompt_usuario: string
+    titulo_personalizado?: string
+    que_hacer_con_info?: string
+    formato_salida?: FormatoSalidaContenido
+    area_id?: number
+    nombre_area?: string
+    dia_organigrama?: number
+    modo_fuente?: 'solo_prompt' | 'material_especifico' | 'todos_temas_dia' | 'arrastrar_archivo' | 'link_web'
+    material_id?: number | null
+    texto_adjunto_directo?: string
+    nombre_archivo_adjunto?: string
+    url_fuente?: string
+  }) {
+    return peticionHttp<{
+      titulo: string
+      descripcion: string
+      origen_video: 'capsula_ia' | 'api_externa' | 'url_formador'
+      formato_salida?: FormatoSalidaContenido
+      url_video: string
+      escenas_video: EscenaVideoCapsula[]
+      pregunta_pausa_mitad?: PreguntaJuegoClasico | null
+      duracion_estimada_segundos: number
+      motor_generacion: string
+      fuente_aplicada?: string
+    }>('/api/coordinador/generar-video-ia', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  listarPublicacionesMuro() {
+    return peticionHttp<PublicacionMuro[]>('/api/coordinador/publicaciones-muro')
+  },
+  crearPublicacionMuro(datos: Omit<PublicacionMuro, 'id' | 'fecha_publicacion'>) {
+    return peticionHttp<PublicacionMuro>('/api/coordinador/publicaciones-muro', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  eliminarPublicacionMuro(id: number) {
+    return peticionHttp<{ eliminado: boolean; id: number }>(
+      `/api/coordinador/publicaciones-muro/${id}`,
+      { method: 'DELETE' },
+    )
+  },
+  listarPublicacionesVideo() {
+    return peticionHttp<PublicacionVideo[]>('/api/coordinador/publicaciones-video')
+  },
+  crearPublicacionVideo(datos: {
+    area_id: number
+    nombre_area: string
+    dia_organigrama: number
+    titulo: string
+    descripcion: string
+    prompt_origen?: string
+    url_video?: string
+    origen_video?: 'capsula_ia' | 'api_externa' | 'url_formador'
+    formato_salida?: FormatoSalidaContenido
+    escenas_video?: EscenaVideoCapsula[]
+    pregunta_pausa_mitad?: PreguntaJuegoClasico | null
+    duracion_estimada_segundos?: number
+    creado_por?: string
+  }) {
+    return peticionHttp<PublicacionVideo>('/api/coordinador/publicaciones-video', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  eliminarPublicacionVideo(id: number) {
+    return peticionHttp<{ eliminado: boolean; id: number }>(
+      `/api/coordinador/publicaciones-video/${id}`,
+      { method: 'DELETE' },
+    )
+  },
+  generarJuegoClasicoIa(datos: {
+    tipo_juego: PlantillaJuegoClasico
+    prompt_usuario: string
+    area_id?: number
+    nombre_area?: string
+    dia_organigrama?: number
+    modo_fuente?: 'solo_prompt' | 'material_especifico' | 'todos_temas_dia' | 'arrastrar_archivo'
+    material_id?: number | null
+    texto_adjunto_directo?: string
+    nombre_archivo_adjunto?: string
+  }) {
+    return peticionHttp<{
+      tema_sugerido: string
+      titulo_sugerido: string
+      bloque: BloqueContenidoInteractivo
+    }>('/api/coordinador/generar-juego-clasico-ia', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  generarJuegoIa(datos: { instruccion: string; nombre_area?: string; dia_organigrama?: number }) {
+    return peticionHttp<{
+      tema_sugerido: string
+      titulo_sugerido: string
+      bloques: BloqueContenidoInteractivo[]
+    }>('/api/coordinador/generar-juego-ia', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  listarContenidoBloques() {
+    return peticionHttp<ModuloContenidoBloques[]>('/api/coordinador/contenido-bloques')
+  },
+  crearContenidoBloques(datos: {
+    area_id: number
+    nombre_area: string
+    dia_organigrama: number
+    tema: string
+    titulo: string
+    creado_por?: string
+    retroalimentar_ia?: boolean
+    bloques: BloqueContenidoInteractivo[]
+  }) {
+    return peticionHttp<ModuloContenidoBloques>('/api/coordinador/contenido-bloques', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  eliminarContenidoBloques(moduloId: number) {
+    return peticionHttp<{ eliminado: boolean; id: number }>(
+      `/api/coordinador/contenido-bloques/${moduloId}`,
       {
         method: 'DELETE',
       },
@@ -168,7 +347,15 @@ export const clienteApi = {
   listarInformesEspana() {
     return peticionHttp<InformeCierreEspana[]>('/api/coordinador/informes-espana')
   },
-  generarQuizAdaptativo(aprendiz_id: number, cantidad_preguntas: number, opciones?: { dia_organigrama?: number; es_evaluacion_final?: boolean }) {
+  generarQuizAdaptativo(
+    aprendiz_id: number,
+    cantidad_preguntas: number,
+    opciones?: {
+      dia_organigrama?: number
+      es_evaluacion_final?: boolean
+      material_id?: number | null
+    },
+  ) {
     return peticionHttp<PreguntaQuiz[]>('/api/aprendiz/generar-quiz', {
       method: 'POST',
       body: JSON.stringify({
@@ -176,6 +363,7 @@ export const clienteApi = {
         cantidad_preguntas,
         dia_organigrama: opciones?.dia_organigrama,
         es_evaluacion_final: Boolean(opciones?.es_evaluacion_final),
+        material_id: opciones?.material_id || null,
       }),
     })
   },
@@ -194,20 +382,80 @@ export const clienteApi = {
   obtenerMetricasAprendiz(aprendizId: number) {
     return peticionHttp<ReporteMetricasAprendiz>(`/api/metricas/aprendiz/${aprendizId}`)
   },
-  listarMetricasTodosLosAprendices() {
-    return peticionHttp<ReporteMetricasAprendiz[]>('/api/metricas/aprendices')
+  listarMetricasTodosLosAprendices(incluirDiarios = true) {
+    return peticionHttp<ReporteMetricasAprendiz[]>(
+      `/api/metricas/aprendices?incluir_diarios=${incluirDiarios}`,
+    )
   },
-  listarAlertasColectivasFormador() {
-    return peticionHttp<AlertaColectivaFormador[]>('/api/metricas/alertas-formador')
+  listarAlertasColectivasFormador(incluirDiarios = true) {
+    return peticionHttp<AlertaColectivaFormador[]>(
+      `/api/metricas/alertas-formador?incluir_diarios=${incluirDiarios}`,
+    )
   },
-  obtenerResumenSupervisor() {
-    return peticionHttp<ResumenGlobalSupervisor>('/api/metricas/resumen-supervisor')
+  obtenerResumenSupervisor(incluirDiarios = true) {
+    return peticionHttp<ResumenGlobalSupervisor>(
+      `/api/metricas/resumen-supervisor?incluir_diarios=${incluirDiarios}`,
+    )
   },
-  obtenerAnaliticaSenior() {
-    return peticionHttp<AnaliticaSeniorCompleta>('/api/metricas/analitica-senior')
+  obtenerAnaliticaSenior(incluirDiarios = true) {
+    return peticionHttp<AnaliticaSeniorCompleta>(
+      `/api/metricas/analitica-senior?incluir_diarios=${incluirDiarios}`,
+    )
   },
   obtenerEstadoSistema() {
     return peticionHttp<DiagnosticoCompletoSistema>('/api/salud')
+  },
+  obtenerUrlDescargaAppPc(): string {
+    return `${URL_BASE_API}/api/coordinador/descargar-app-pc`
+  },
+  obtenerVisualizacionPublicaciones() {
+    return peticionHttp<RespuestaVisualizacionPublicaciones>(
+      '/api/coordinador/visualizacion-publicaciones',
+    )
+  },
+  listarNotificacionesPendientesUsuario(usuarioId: number, identificador = '') {
+    const q = new URLSearchParams({
+      usuario_id: String(usuarioId),
+      identificador,
+    }).toString()
+    return peticionHttp<{
+      usuario_id: number
+      nombre_completo: string
+      notificaciones: ItemVisualizacionPublicacion[]
+    }>(`/api/coordinador/notificaciones-pendientes?${q}`)
+  },
+  confirmarLecturaNotificacion(
+    clave: string,
+    datos: {
+      usuario_id: number
+      identificador_acceso: string
+      nombre_completo: string
+      rol: string
+      origen_confirmacion?: 'app_pc' | 'web'
+    },
+  ) {
+    return peticionHttp<{ confirmado: boolean; confirmacion: ConfirmacionLecturaUsuario }>(
+      `/api/coordinador/notificaciones/${encodeURIComponent(clave)}/confirmar-lectura`,
+      {
+        method: 'POST',
+        body: JSON.stringify(datos),
+      },
+    )
+  },
+  enviarNotificacionAlertaPc(datos: {
+    titulo: string
+    texto: string
+    categoria_notificacion: CategoriaNotificacionPc
+    audiencia_tipo?: string
+    audiencia_area?: string
+    audiencia_dia?: number | null
+    audiencia_personas?: string[]
+    creado_por?: string
+  }) {
+    return peticionHttp<PublicacionMuro>('/api/coordinador/notificaciones-alerta', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
   },
 }
 

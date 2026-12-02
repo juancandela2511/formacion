@@ -21,10 +21,10 @@ MAPA DEL ARCHIVO: frontend/src/componentes/ModuloQuicesFormador.vue
 // [BLOQUE 1 - IMPORTACIONES]:
 // Aquí traemos herramientas o código de otros archivos para usarlos aquí.
 // La primera línea ejecutiva (`import { computed, ref } from 'vue'`) importa la reactividad de Vue 3.
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { usarSesionUsuario } from '../estados/sesion_usuario'
 import { clienteApi } from '../servicios/cliente_api'
-import type { PreguntaQuiz } from '../tipos/modelos'
+import type { AreaCapacitacion, PreguntaQuiz } from '../tipos/modelos'
 import TarjetaPregunta from './TarjetaPregunta.vue'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
@@ -39,7 +39,40 @@ const emitir = defineEmits<{
 
 const { usuarioActual, establecerQuizEnCurso } = usarSesionUsuario()
 const diaSimulacion = ref<number>(1)
+const modoAlcanceQuizDiario = ref<'todos_temas_dia' | 'tema_especifico'>('todos_temas_dia')
+const materialEspecificoQuizId = ref<number | null>(null)
+const areasConMateriales = ref<AreaCapacitacion[]>([])
 const esFinalSimulacion = ref<boolean>(false)
+
+const tarjetasTemasSubidos = computed(() => {
+  const lista: Array<{
+    id: number
+    dia_organigrama: number
+    nombre_area: string
+    tema_especifico: string
+    titulo_documento: string
+  }> = []
+  for (const a of areasConMateriales.value) {
+    for (const m of a.materiales || []) {
+      lista.push({
+        id: m.id,
+        dia_organigrama: Number(m.dia_organigrama || 1),
+        nombre_area: a.nombre_area,
+        tema_especifico: m.tema_especifico,
+        titulo_documento: m.titulo_documento,
+      })
+    }
+  }
+  return lista.sort((a, b) => a.dia_organigrama - b.dia_organigrama || b.id - a.id)
+})
+
+onMounted(async () => {
+  try {
+    areasConMateriales.value = await clienteApi.listarAreas()
+  } catch {
+    // Silencioso
+  }
+})
 const generando = ref<boolean>(false)
 const enviando = ref<boolean>(false)
 const preguntasGeneradas = ref<PreguntaQuiz[]>([])
@@ -104,6 +137,10 @@ async function lanzarQuizDesdeFormador(modoFinal: boolean): Promise<void> {
       {
         dia_organigrama: modoFinal ? undefined : diaSimulacion.value,
         es_evaluacion_final: modoFinal,
+        material_id:
+          !modoFinal && modoAlcanceQuizDiario.value === 'tema_especifico'
+            ? materialEspecificoQuizId.value
+            : null,
       },
     )
     indiceActual.value = 0
@@ -139,56 +176,92 @@ async function responderEnSimulador(datos: {
 </script>
 
 <!-- [BLOQUE 4 - EXPORTACIÓN / INTERFAZ]:
-Aquí pintamos el selector de preguntas por quiz diario y el generador de Quiz Diario y Evaluación Final. -->
+Aquí pintamos el selector circular de preguntas por quiz diario y el generador de Quiz Diario y Evaluación Final limpio. -->
 <template>
   <div class="space-y-6">
-    <section class="grid gap-6 lg:grid-cols-2">
+    <section class="grid gap-6 xl:grid-cols-12">
       <!-- 1. Configurar de a cuántas preguntas es cada Quiz Diario -->
-      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-900">
-          Configuración Oficial del Quiz Diario
-        </span>
-        <h3 class="mt-2 text-base font-bold text-slate-900">
-          ¿De a cuántas preguntas será cada Quiz Diario?
-        </h3>
-        <p class="mt-1 text-xs text-slate-500">
-          Selecciona la cantidad de preguntas que la IA generará en cada prueba diaria para los practicantes.
-        </p>
+      <div class="rounded-[2.25rem] border border-slate-200/90 bg-white p-6 shadow-md xl:col-span-5">
+        <div class="flex items-center gap-3 border-b border-slate-100 pb-3.5">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-base font-black text-white shadow-sm ring-4 ring-emerald-100">
+            {{ preguntasPorQuizDiario }}
+          </div>
+          <h3 class="text-base font-black text-slate-900">
+            Preguntas por Quiz Diario
+          </h3>
+        </div>
 
-        <div class="mt-4 flex flex-wrap gap-2">
+        <div class="mt-4 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
           <button
             v-for="n in [3, 5, 8, 10, 15, 20]"
             :key="n"
             type="button"
             @click="emitir('actualizarCantidad', n)"
-            class="rounded-xl border px-4 py-2 text-xs font-extrabold transition"
+            class="flex h-14 flex-col items-center justify-center rounded-full border text-xs font-black transition-all"
             :class="
               preguntasPorQuizDiario === n
-                ? 'border-emerald-600 bg-emerald-600 text-white shadow'
+                ? 'border-emerald-600 bg-emerald-600 text-white shadow-md ring-4 ring-emerald-100'
                 : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
             "
           >
-            {{ n }} preguntas
+            <span class="text-sm leading-none">{{ n }}</span>
           </button>
         </div>
       </div>
 
       <!-- 2. Generar Quiz Diario o Evaluación Final con Ollama -->
-      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <span class="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-extrabold text-[#26287A]">
-          Generador IA Ollama (Quiz Diario &amp; Evaluación Final)
-        </span>
-        <h3 class="mt-2 text-base font-bold text-slate-900">
-          Probar / Lanzar Quiz Diario o Evaluación Final
-        </h3>
-        <p class="mt-1 text-xs text-slate-500">
-          Elige el día para generar un Quiz Diario de {{ preguntasPorQuizDiario }} preguntas o lanza la Evaluación Final integradora.
-        </p>
+      <div class="rounded-[2.25rem] border border-slate-200/90 bg-white p-6 shadow-md xl:col-span-7">
+        <div class="flex items-center gap-3 border-b border-slate-100 pb-3.5">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#26287A] text-white shadow-sm ring-4 ring-indigo-100">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          </div>
+          <h3 class="text-base font-black text-slate-900">
+            Probar Quiz Diario o Evaluación Final
+          </h3>
+        </div>
+
+        <!-- Alcance del Quiz Diario: Todos los temas del día vs Tarjeta específica -->
+        <div class="mt-4 space-y-2.5 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[11px] font-black uppercase tracking-wider text-[#26287A]">
+              Alcance del Quiz Diario:
+            </span>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                @click="modoAlcanceQuizDiario = 'todos_temas_dia'; materialEspecificoQuizId = null"
+                class="rounded-full px-3 py-1 text-[11px] font-black transition"
+                :class="modoAlcanceQuizDiario === 'todos_temas_dia' ? 'bg-[#26287A] text-white' : 'bg-white border border-slate-200 text-slate-700'"
+              >
+                Todos los temas del Día
+              </button>
+              <button
+                type="button"
+                @click="modoAlcanceQuizDiario = 'tema_especifico'"
+                class="rounded-full px-3 py-1 text-[11px] font-black transition"
+                :class="modoAlcanceQuizDiario === 'tema_especifico' ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-200 text-slate-700'"
+              >
+                Un tema de las tarjetas subidas
+              </button>
+            </div>
+          </div>
+
+          <select
+            v-if="modoAlcanceQuizDiario === 'tema_especifico'"
+            v-model.number="materialEspecificoQuizId"
+            class="w-full rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800"
+          >
+            <option :value="null">Selecciona el tema específico subido...</option>
+            <option v-for="mat in tarjetasTemasSubidos" :key="mat.id" :value="mat.id">
+              [Día {{ mat.dia_organigrama }} · {{ mat.nombre_area }}] {{ mat.tema_especifico }} — {{ mat.titulo_documento }}
+            </option>
+          </select>
+        </div>
 
         <div class="mt-3 flex flex-wrap items-center gap-2.5">
           <select
             v-model.number="diaSimulacion"
-            class="rounded-xl border border-slate-300 px-3 py-2 text-xs font-bold text-slate-800"
+            class="min-w-[230px] flex-1 rounded-full border border-slate-300 px-4 py-2.5 text-xs font-extrabold text-slate-800"
           >
             <option v-for="item in planFormacion12Dias" :key="item.dia" :value="item.dia">
               Día {{ item.dia }} — {{ item.modulo }}
@@ -199,30 +272,36 @@ Aquí pintamos el selector de preguntas por quiz diario y el generador de Quiz D
             type="button"
             :disabled="generando"
             @click="lanzarQuizDesdeFormador(false)"
-            class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-emerald-700 disabled:opacity-50"
           >
-            {{
-              generando && !esFinalSimulacion
-                ? 'Generando con Ollama...'
-                : `🚀 Generar Quiz Diario (Día ${diaSimulacion})`
-            }}
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>
+              {{
+                generando && !esFinalSimulacion
+                  ? 'Generando...'
+                  : `Quiz Día ${diaSimulacion}`
+              }}
+            </span>
           </button>
 
           <button
             type="button"
             :disabled="generando"
             @click="lanzarQuizDesdeFormador(true)"
-            class="rounded-xl bg-[#26287A] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e2270] disabled:opacity-50"
+            class="inline-flex items-center gap-2 rounded-full bg-[#26287A] px-5 py-2.5 text-xs font-black text-white shadow-md hover:bg-[#1e2270] disabled:opacity-50"
           >
-            {{
-              generando && esFinalSimulacion
-                ? 'Generando Final...'
-                : '🎓 Generar Evaluación Final'
-            }}
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            <span>
+              {{
+                generando && esFinalSimulacion
+                  ? 'Generando...'
+                  : 'Evaluación Final'
+              }}
+            </span>
           </button>
         </div>
 
-        <p v-if="errorQuiz" class="mt-3 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700">
+        <p v-if="errorQuiz" class="mt-3 rounded-full bg-rose-50 px-4 py-2 text-xs font-extrabold text-rose-700">
           {{ errorQuiz }}
         </p>
       </div>
@@ -242,7 +321,7 @@ Aquí pintamos el selector de preguntas por quiz diario y el generador de Quiz D
           type="button"
           :disabled="indiceActual === 0"
           @click="indiceActual--"
-          class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 disabled:opacity-40"
+          class="rounded-full border border-slate-300 bg-white px-6 py-2.5 text-xs font-extrabold text-slate-700 shadow-sm disabled:opacity-40"
         >
           ← Pregunta Anterior
         </button>
@@ -250,7 +329,7 @@ Aquí pintamos el selector de preguntas por quiz diario y el generador de Quiz D
           v-if="indiceActual < preguntasGeneradas.length - 1"
           type="button"
           @click="indiceActual++"
-          class="rounded-xl bg-[#26287A] px-5 py-2 text-xs font-bold text-white"
+          class="rounded-full bg-[#26287A] px-7 py-2.5 text-xs font-extrabold text-white shadow-md"
         >
           Siguiente Pregunta →
         </button>
@@ -258,80 +337,82 @@ Aquí pintamos el selector de preguntas por quiz diario y el generador de Quiz D
     </section>
 
     <!-- Plan de Formación Robusto — 12 Días + Matriz de Evaluación Teórico-Práctica Eliminatoria -->
-    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <span class="rounded-full bg-indigo-100 px-3 py-1 text-xs font-extrabold text-[#26287A]">
-            Plan Oficial de Capacitación y Evaluación
-          </span>
-          <h3 class="mt-1.5 text-base font-extrabold text-slate-900">
-            1. Plan de Formación Robusto (12 Días) y 2. Evaluación Teórico-Práctica Eliminatoria
-          </h3>
+    <section class="rounded-[2.5rem] border border-slate-200/90 bg-white p-6 shadow-lg sm:p-8">
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+        <div class="flex items-center gap-3.5">
+          <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[#26287A] ring-4 ring-indigo-100">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          </div>
+          <div>
+            <h3 class="text-base font-black text-slate-900">
+              Plan de 12 Días y Evaluación Eliminatoria
+            </h3>
+          </div>
         </div>
         <button
           type="button"
           @click="mostrarPlan12Dias = !mostrarPlan12Dias"
-          class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+          :title="mostrarPlan12Dias ? 'Ocultar tablas' : 'Ver Plan de 12 Días y Matriz Eliminatoria'"
+          class="flex h-10 w-10 items-center justify-center rounded-full border border-indigo-200 bg-indigo-50 text-[#26287A] hover:bg-indigo-100"
         >
-          {{ mostrarPlan12Dias ? 'Ocultar tablas del plan' : 'Ver Plan de 12 Días y Matriz Eliminatoria' }}
+          <svg v-if="mostrarPlan12Dias" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m18 15-6-6-6 6"/></svg>
+          <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
 
-      <div v-if="mostrarPlan12Dias" class="mt-4 space-y-6">
+      <div v-if="mostrarPlan12Dias" class="mt-6 grid gap-7 2xl:grid-cols-12">
         <!-- Tabla 1: Plan de formación robusto — 12 días -->
-        <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <div class="overflow-x-auto rounded-[1.85rem] border border-slate-200 shadow-sm 2xl:col-span-7">
           <table class="w-full text-left text-xs">
             <thead class="bg-[#26287A] text-white">
               <tr>
-                <th class="px-3 py-2.5 font-extrabold">Día</th>
-                <th class="px-3 py-2.5 font-extrabold">Módulo de formación</th>
-                <th class="px-3 py-2.5 font-extrabold">Contenidos principales</th>
-                <th class="px-3 py-2.5 font-extrabold">Evidencia práctica que debe demostrar el alumno</th>
+                <th class="px-4 py-3 font-extrabold">Día</th>
+                <th class="px-4 py-3 font-extrabold">Módulo de formación</th>
+                <th class="px-4 py-3 font-extrabold">Contenidos principales</th>
+                <th class="px-4 py-3 font-extrabold">Evidencia práctica que debe demostrar el alumno</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-200 bg-white">
               <tr
                 v-for="item in planFormacion12Dias"
                 :key="item.dia"
-                class="hover:bg-indigo-50/40"
-                :class="diaSimulacion === item.dia ? 'bg-emerald-50/60' : ''"
+                class="cursor-pointer transition hover:bg-indigo-50/50"
+                :class="diaSimulacion === item.dia ? 'bg-emerald-50/70' : ''"
+                @click="diaSimulacion = item.dia"
               >
-                <td class="px-3 py-2.5 font-extrabold text-[#26287A]">Día {{ item.dia }}</td>
-                <td class="px-3 py-2.5 font-bold text-slate-900">{{ item.modulo }}</td>
-                <td class="px-3 py-2.5 text-slate-700">{{ item.contenidos }}</td>
-                <td class="px-3 py-2.5 text-slate-600">{{ item.evidencia }}</td>
+                <td class="px-4 py-3 font-black text-[#26287A]">Día {{ item.dia }}</td>
+                <td class="px-4 py-3 font-bold text-slate-900">{{ item.modulo }}</td>
+                <td class="px-4 py-3 text-slate-700">{{ item.contenidos }}</td>
+                <td class="px-4 py-3 text-slate-600">{{ item.evidencia }}</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <!-- Tabla 2: Evaluación teórico-práctica eliminatoria -->
-        <div>
-          <h4 class="mb-2 text-sm font-extrabold text-slate-900">
-            Evaluación Teórico-Práctica Eliminatoria
-          </h4>
-          <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <div class="space-y-3 2xl:col-span-5">
+          <div class="overflow-x-auto rounded-[1.85rem] border border-slate-200 shadow-sm">
             <table class="w-full text-left text-xs">
               <thead class="bg-slate-900 text-white">
                 <tr>
-                  <th class="px-3 py-2.5 font-extrabold">Componente de evaluación</th>
-                  <th class="px-3 py-2.5 font-extrabold">Prueba propuesta</th>
-                  <th class="px-3 py-2.5 font-extrabold">Peso</th>
-                  <th class="px-3 py-2.5 font-extrabold">Nota mínima exigida</th>
-                  <th class="px-3 py-2.5 font-extrabold">Criterio de aprobación</th>
+                  <th class="px-4 py-3 font-extrabold">Componente</th>
+                  <th class="px-4 py-3 font-extrabold">Prueba propuesta</th>
+                  <th class="px-4 py-3 font-extrabold">Peso</th>
+                  <th class="px-4 py-3 font-extrabold">Mínimo</th>
+                  <th class="px-4 py-3 font-extrabold">Criterio</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200 bg-white">
                 <tr
                   v-for="(ev, idx) in matrizEvaluacionEliminatoria"
                   :key="idx"
-                  :class="ev.componente === 'Resultado final' ? 'bg-amber-50/80 font-bold' : ''"
+                  :class="ev.componente === 'Resultado final' ? 'bg-amber-50/90 font-bold' : ''"
                 >
-                  <td class="px-3 py-2.5 font-extrabold text-slate-900">{{ ev.componente }}</td>
-                  <td class="px-3 py-2.5 text-slate-700">{{ ev.prueba }}</td>
-                  <td class="px-3 py-2.5 font-extrabold text-[#26287A]">{{ ev.peso }}</td>
-                  <td class="px-3 py-2.5 font-extrabold text-emerald-700">{{ ev.minima }}</td>
-                  <td class="px-3 py-2.5 text-slate-600">{{ ev.criterio }}</td>
+                  <td class="px-4 py-3 font-extrabold text-slate-900">{{ ev.componente }}</td>
+                  <td class="px-4 py-3 text-slate-700">{{ ev.prueba }}</td>
+                  <td class="px-4 py-3 font-black text-[#26287A]">{{ ev.peso }}</td>
+                  <td class="px-4 py-3 font-black text-emerald-700">{{ ev.minima }}</td>
+                  <td class="px-4 py-3 text-slate-600">{{ ev.criterio }}</td>
                 </tr>
               </tbody>
             </table>

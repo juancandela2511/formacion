@@ -63,6 +63,19 @@ export function validarPeticionCargarMaterial(cuerpo = {}) {
     : 'texto'
   const nombreArchivo = String(cuerpo.nombre_archivo || '').trim()
   const archivoBase64 = String(cuerpo.archivo_base64 || '').trim()
+  const esTransversal = Boolean(cuerpo.es_transversal)
+  const areasAplicacion = Array.isArray(cuerpo.areas_aplicacion)
+    ? cuerpo.areas_aplicacion.map((a) => String(a).trim()).filter(Boolean)
+    : []
+  const subtema = String(cuerpo.subtema || '').trim()
+  const palabrasClave = Array.isArray(cuerpo.palabras_clave)
+    ? cuerpo.palabras_clave.map((p) => String(p).trim()).filter(Boolean)
+    : cuerpo.palabras_clave
+      ? String(cuerpo.palabras_clave).split(',').map((p) => p.trim()).filter(Boolean)
+      : []
+  const tipoDocumentoObjetivo = String(
+    cuerpo.tipo_documento_objetivo || 'Manual de Procedimiento',
+  ).trim()
 
   if (!areaId || titulo.length < 3 || tema.length < 3 || contenido.length < 10) {
     throw new Error(
@@ -78,6 +91,11 @@ export function validarPeticionCargarMaterial(cuerpo = {}) {
     tipo_recurso: tipoRecurso,
     nombre_archivo: nombreArchivo,
     archivo_base64: archivoBase64,
+    es_transversal: esTransversal,
+    areas_aplicacion: areasAplicacion,
+    subtema: subtema,
+    palabras_clave: palabrasClave,
+    tipo_documento_objetivo: tipoDocumentoObjetivo,
   }
 }
 
@@ -89,6 +107,10 @@ export function validarPeticionGenerarQuiz(cuerpo = {}) {
       ? Math.min(12, Math.max(1, Number(cuerpo.dia_organigrama)))
       : null
   const esEvaluacionFinal = Boolean(cuerpo.es_evaluacion_final)
+  const materialId =
+    cuerpo.material_id !== undefined && cuerpo.material_id !== null && Number(cuerpo.material_id) > 0
+      ? Number(cuerpo.material_id)
+      : null
 
   if (!aprendizId || cantidad < MINIMO_PREGUNTAS || cantidad > MAXIMO_PREGUNTAS) {
     throw new Error('Cantidad de preguntas o identificador de practicante inválido.')
@@ -98,6 +120,7 @@ export function validarPeticionGenerarQuiz(cuerpo = {}) {
     cantidad_preguntas: cantidad,
     dia_organigrama: diaOrganigrama,
     es_evaluacion_final: esEvaluacionFinal,
+    material_id: materialId,
   }
 }
 

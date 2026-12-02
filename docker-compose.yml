@@ -2,29 +2,24 @@
 # MAPA DEL ARCHIVO: docker-compose.yml
 # ------------------------------------------------------------------------------
 # ¿Qué hace exactamente este archivo en el sistema?
-#   Actúa como el director de orquesta de toda la plataforma empresarial.
-#   Levanta y conecta en red los 4 contenedores independientes:
-#   1. base_datos (PostgreSQL 16)
-#   2. ollama (Motor de Inteligencia Artificial local)
-#   3. backend (API en Node.js + Express + pg)
-#   4. frontend (Interfaz web en Vue 3 + Vite + Tailwind CSS)
+#   Levanta la infraestructura Docker de la plataforma:
+#   - POR DEFECTO (`docker compose up -d`):
+#       1. `base_datos`: PostgreSQL 16 en puerto 5432 (volumen persistente).
+#       2. `ollama`: Motor de Inteligencia Artificial Ollama en puerto 11434
+#          (volumen persistente para los modelos).
+#       3. `ollama_descarga_modelo`: Descarga automáticamente el modelo
+#          configurado (`qwen2.5:3b`) la primera vez y se detiene al terminar.
+#     Así puedes ejecutar `npm run dev` en `backend/` y `frontend/` conectados
+#     directamente a la DB y la IA dentro de Docker.
 #
-# ¿Con qué otros archivos se conecta?
-#   - Lee variables desde: `.env` (o valores por defecto definidos en `.env.ejemplo`).
-#   - Construye el servicio `backend` (Node.js) usando: `backend/Dockerfile`.
-#   - Construye el servicio `frontend` (Vue 3) usando: `frontend/Dockerfile`.
+#   - MODO COMPLETO EN DOCKER (`docker compose --profile app up -d --build`):
+#       Levanta además `backend` (Node.js :8000) y `frontend` (Vue 3 :5173).
 # ==============================================================================
 
-# [BLOQUE 1 - IMPORTACIONES / DEFINICIÓN DE SERVICIOS]:
-# Aquí traemos las imágenes oficiales de Docker Hub (postgres y ollama) y
-# referenciamos las carpetas locales (`./backend` y `./frontend`) para construirlas.
-# La primera línea ejecutiva (`services:`) le indica a Docker Compose que a
-# continuación declararemos los contenedores que conforman nuestra arquitectura.
 services:
-
-  # [BLOQUE 2 - VARIABLES Y ESTADOS DE PERSISTENCIA (BASE DE DATOS Y OLLAMA)]:
-  # Aquí configuramos los servicios que guardan datos permanentes en el disco
-  # duro para que no se borren al apagar los contenedores.
+  # ----------------------------------------------------------------------------
+  # 1. BASE DE DATOS POSTGRESQL 16 (EN CONTENEDOR DOCKER)
+  # ----------------------------------------------------------------------------
   base_datos:
     image: postgres:16-alpine
     container_name: plataforma_base_datos
@@ -41,25 +36,66 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ${BD_USUARIO:-admin_capacitacion} -d ${BD_NOMBRE:-bd_capacitacion_ia}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
     networks:
       - red_capacitacion
 
+  # ----------------------------------------------------------------------------
+  # 2. INTELIGENCIA ARTIFICIAL OLLAMA (EN CONTENEDOR DOCKER)
+  # ----------------------------------------------------------------------------
   ollama:
     image: ollama/ollama:latest
     container_name: plataforma_ollama_ia
     restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
     ports:
       - "${PUERTO_OLLAMA:-11434}:11434"
     volumes:
       - datos_ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
     networks:
       - red_capacitacion
 
-  # [BLOQUE 3 - LÓGICA Y FUNCIONES (MICROSERVICIO BACKEND EN NODE.JS)]:
-  # Aquí configuramos el servidor de Node.js + Express que procesa el login,
-  # calcula las métricas de rachas/afinidad y se comunica con PostgreSQL y Ollama.
+  # ----------------------------------------------------------------------------
+  # 2B. INICIALIZADOR AUTOMÁTICO DEL MODELO DE IA EN OLLAMA
+  # Descarga `${MODELO_OLLAMA:-qwen2.5:3b}` si aún no existe en el volumen.
+  # ----------------------------------------------------------------------------
+  ollama_descarga_modelo:
+    image: ollama/ollama:latest
+    container_name: plataforma_ollama_modelo_init
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODELO_OLLAMA: ${MODELO_OLLAMA:-qwen2.5:3b}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "Verificando modelo IA $$MODELO_OLLAMA en Ollama..."
+        if ollama list | grep -q "$$MODELO_OLLAMA"; then
+          echo "Modelo $$MODELO_OLLAMA ya esta disponible en el contenedor."
+        else
+          echo "Descargando modelo $$MODELO_OLLAMA (puede tardar unos minutos la primera vez)..."
+          ollama pull "$$MODELO_OLLAMA"
+          echo "Modelo $$MODELO_OLLAMA descargado y listo."
+        fi
+    networks:
+      - red_capacitacion
+
+  # ----------------------------------------------------------------------------
+  # 3. BACKEND NODE.JS (OPCIONAL CON `--profile app`)
+  # ----------------------------------------------------------------------------
   backend:
+    profiles: ["app"]
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -78,14 +114,15 @@ services:
       base_datos:
         condition: service_healthy
       ollama:
-        condition: service_started
+        condition: service_healthy
     networks:
       - red_capacitacion
 
-  # [BLOQUE 4 - EXPORTACIÓN / INTERFAZ (MICROSERVICIO FRONTEND VUE 3)]:
-  # Aquí exponemos la aplicación web Vue 3 hacia el navegador del usuario en el
-  # puerto 5173 y definimos las redes y volúmenes compartidos del sistema.
+  # ----------------------------------------------------------------------------
+  # 4. FRONTEND VUE 3 (OPCIONAL CON `--profile app`)
+  # ----------------------------------------------------------------------------
   frontend:
+    profiles: ["app"]
     build:
       context: ./frontend
       dockerfile: Dockerfile

@@ -57,10 +57,10 @@ const AREAS_REALES_ONTIME = [
 ]
 
 const USUARIOS_REALES_INICIALES = [
-  // Supervisor, Formador y Practicante solicitados
+  // Supervisor, Formador y Practicante oficiales
   { identificador_acceso: 'jcandela@ontime.es', nombre_completo: 'Juan Sebastián Candela (Supervisor)', clave_acceso: '123', rol: RolUsuario.SUPERVISOR, areas_asignadas: [] },
   { identificador_acceso: 'kmrodriguez@ontime.es', nombre_completo: 'K. M. Rodríguez (Formador)', clave_acceso: '123', rol: RolUsuario.FORMADOR, areas_asignadas: [] },
-  { identificador_acceso: 'practicante', nombre_completo: 'Practicante en Formación', clave_acceso: '123', rol: RolUsuario.APRENDIZ, areas_asignadas: [] },
+  { identificador_acceso: 'practicante', nombre_completo: 'Practicante en Formación', clave_acceso: '123', rol: RolUsuario.APRENDIZ, areas_asignadas: [], tomar_en_cuenta_quiz_diario: true },
   // 8 Coordinadores reales de Ontime con sus áreas asignadas
   { identificador_acceso: 'jjbarros@ontime.es', nombre_completo: 'Jader Barros', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Coca-Cola', 'Acotral Fase Dos'] },
   { identificador_acceso: 'lereyes@ontime.es', nombre_completo: 'Luis Reyes', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Acotral 1'] },

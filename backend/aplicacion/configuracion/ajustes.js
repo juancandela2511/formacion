@@ -20,19 +20,25 @@
 // La primera línea ejecutiva (`import dotenv from 'dotenv'`) carga la librería
 // que lee el archivo `.env` y lo inyecta en `process.env` de Node.js.
 import dotenv from 'dotenv'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
-// Aquí inicializamos la lectura de variables de entorno del sistema operativo.
+// Cargamos primero el `.env` de la raíz del proyecto (junto a `docker-compose.yml`)
+// y luego cualquier `.env` local dentro de `backend/` sin sobrescribir variables
+// ya inyectadas por Docker Compose.
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 dotenv.config()
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
-// Aquí normalizamos la URL de PostgreSQL (por si viene con prefijo de otro
-// driver) y construimos el objeto inmutable de ajustes del servidor Node.js.
+// Aquí normalizamos la URL de PostgreSQL (limpiando prefijos heredados como
+// `postgresql+asyncpg://`) y construimos el objeto de ajustes del servidor Node.js.
 const urlCrudaBd =
   process.env.URL_BASE_DATOS ||
   'postgresql://admin_capacitacion:clave_segura_123@localhost:5432/bd_capacitacion_ia'
 
-const urlNormalizadaBd = urlCrudaBd
+const urlNormalizadaBd = urlCrudaBd.replace(/^postgresql\+[a-z0-9_]+:\/\//i, 'postgresql://')
 
 export const ajustes = {
   NOMBRE_PROYECTO: 'Plataforma Empresarial de Evaluación Adaptativa con IA (Node.js + Vue 3)',

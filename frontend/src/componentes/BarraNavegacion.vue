@@ -46,12 +46,26 @@ const {
 const menuAbierto = ref<boolean>(true)
 
 // Iconos que se despliegan hacia la izquierda del botón central según el rol
-const iconosIzquierda = computed<Array<{ id: SeccionMenuFormador; titulo: string }>>(() => {
+const iconosIzquierda = computed<Array<{ id: SeccionMenuFormador; titulo: string; deshabilitado?: boolean }>>(() => {
   if (rolActivo.value === 'formador') {
     return [
       { id: 'home', titulo: 'Home (Animación Scroll)' },
+      { id: 'visualizacion_publicaciones', titulo: 'Visualización de Publicación (Confirmados en App PC y Web)' },
       { id: 'registrar_personal', titulo: 'Registrar Personal' },
-      { id: 'contenido_ia', titulo: 'Contenido & IA Ollama' },
+      { id: 'contenido_ia', titulo: 'Subir Contenido IA Ollama' },
+      { id: 'contenido_bloques', titulo: 'Contenido por Bloques (PDFs, Guías y Juegos para Aprendices)' },
+    ]
+  }
+  if (rolActivo.value === 'aprendiz') {
+    return [
+      { id: 'home', titulo: 'Home (Animación Scroll)' },
+      {
+        id: 'contenido_bloques',
+        titulo: quizEnCurso.value
+          ? 'Contenido por Bloques (Bloqueado durante el Quiz)'
+          : 'Contenido por Bloques (PDFs, Guías y Juegos Interactivos)',
+        deshabilitado: quizEnCurso.value,
+      },
     ]
   }
   return [
@@ -135,24 +149,32 @@ Aquí pintamos la barra fija con logo a la izquierda, dock desplegable de iconos
           <!-- Ala Izquierda que se despliega hacia la izquierda -->
           <div
             class="flex items-center overflow-hidden transition-all duration-300 ease-out"
-            :class="menuAbierto ? 'mr-1 max-w-[260px] gap-1 opacity-100' : 'max-w-0 gap-0 opacity-0'"
+            :class="menuAbierto ? 'mr-1 max-w-[390px] gap-1 opacity-100' : 'max-w-0 gap-0 opacity-0'"
           >
             <button
               v-for="item in iconosIzquierda"
               :key="item.id"
               type="button"
+              :disabled="item.deshabilitado"
               :title="item.titulo"
-              @click="seleccionarSeccion(item.id)"
+              @click="seleccionarSeccion(item.id, item.deshabilitado)"
               class="group relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all"
               :class="
-                seccionFormadorActiva === item.id
-                  ? 'bg-[#26287A] text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-white hover:text-[#26287A]'
+                item.deshabilitado
+                  ? 'cursor-not-allowed bg-rose-100 text-rose-400 opacity-60'
+                  : seccionFormadorActiva === item.id
+                    ? 'bg-[#26287A] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-white hover:text-[#26287A]'
               "
             >
               <!-- Icono SVG: Home -->
               <svg v-if="item.id === 'home'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5Z" />
+              </svg>
+              <!-- Icono SVG: Visualización de Publicación (Ojo de Confirmación) -->
+              <svg v-else-if="item.id === 'visualizacion_publicaciones'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
               </svg>
               <!-- Icono SVG: Registrar Personal -->
               <svg v-else-if="item.id === 'registrar_personal'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
@@ -162,9 +184,15 @@ Aquí pintamos la barra fija con logo a la izquierda, dock desplegable de iconos
                 <line x1="22" y1="11" x2="16" y2="11" />
               </svg>
               <!-- Icono SVG: Contenido Subido & IA Ollama -->
-              <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <svg v-else-if="item.id === 'contenido_ia'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
                 <path d="M9 7h6M9 11h4" />
+              </svg>
+              <!-- NUEVO ICONO SVG DE MENÚ: Contenido por Bloques (PDFs, Guías y Juegos Interactivos) -->
+              <svg v-else-if="item.id === 'contenido_bloques'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2 2 7l10 5 10-5-10-5Z" />
+                <path d="m2 17 10 5 10-5" />
+                <path d="m2 12 10 5 10-5" />
               </svg>
             </button>
           </div>
@@ -255,7 +283,7 @@ Aquí pintamos la barra fija con logo a la izquierda, dock desplegable de iconos
         <button
           type="button"
           @click="cerrarSesionUsuario"
-          class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+          class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-1.5 text-xs font-bold text-rose-700 shadow-sm transition hover:bg-rose-100"
         >
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

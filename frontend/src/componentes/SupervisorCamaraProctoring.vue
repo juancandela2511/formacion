@@ -467,17 +467,17 @@ onBeforeUnmount(() => detenerCamara())
 
 <template>
   <section
-    class="rounded-2xl border p-4 shadow-sm transition"
+    class="rounded-[2.25rem] border p-5 shadow-md transition"
     :class="
       personasEnPantalla !== 1
         ? 'border-rose-400 bg-rose-50 text-rose-950'
-        : 'border-emerald-200 bg-emerald-50/70 text-slate-800'
+        : 'border-emerald-200 bg-gradient-to-r from-emerald-50/80 via-white to-emerald-50/50 text-slate-800'
     "
   >
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-3.5">
-        <!-- Visor de Cámara en Vivo con Overlay de Cajas de Rostros -->
-        <div class="relative h-24 w-36 overflow-hidden rounded-xl border-2 border-slate-800 bg-slate-950 shadow">
+      <div class="flex items-center gap-4">
+        <!-- Visor de Cámara en Vivo con Marco Orgánico Redondeado -->
+        <div class="relative h-24 w-36 overflow-hidden rounded-[1.5rem] border-2 border-slate-800 bg-slate-950 shadow-md ring-4 ring-emerald-200/60">
           <video
             ref="videoRef"
             autoplay
@@ -491,7 +491,7 @@ onBeforeUnmount(() => detenerCamara())
           ></canvas>
 
           <!-- Indicador visual sobre el visor -->
-          <div class="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-slate-900/85 px-2 py-0.5 text-[10px] font-bold text-white">
+          <div class="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-bold text-white">
             <span
               class="h-2 w-2 rounded-full"
               :class="personasEnPantalla === 1 ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500 animate-ping'"
@@ -503,59 +503,64 @@ onBeforeUnmount(() => detenerCamara())
         <div>
           <div class="flex flex-wrap items-center gap-2">
             <span
-              class="rounded-full px-2.5 py-0.5 text-xs font-extrabold"
+              class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-black"
               :class="
                 personasEnPantalla === 1
-                  ? 'bg-emerald-200 text-emerald-900'
+                  ? 'bg-emerald-200 text-emerald-950'
                   : 'bg-rose-600 text-white'
               "
             >
-              {{
-                personasEnPantalla === 1
-                  ? '📷 CÁMARA EN VIVO: 1 SOLA PERSONA IDENTIFICADA'
-                  : personasEnPantalla === 0
-                    ? '🚨 BLOQUEO: NINGUNA PERSONA EN CÁMARA'
-                    : `🚨 BLOQUEO DE SEGURIDAD: ${personasEnPantalla} PERSONAS DETECTADAS EN CÁMARA`
-              }}
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+              <span>
+                {{
+                  personasEnPantalla === 1
+                    ? 'CÁMARA EN VIVO: 1 SOLA PERSONA IDENTIFICADA'
+                    : personasEnPantalla === 0
+                      ? 'BLOQUEO: NINGUNA PERSONA EN CÁMARA'
+                      : `BLOQUEO DE SEGURIDAD: ${personasEnPantalla} PERSONAS DETECTADAS`
+                }}
+              </span>
             </span>
-            <span class="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+            <span class="rounded-full bg-slate-200/80 px-3 py-1 text-[10px] font-bold text-slate-700">
               Motor: {{ motorDeteccionActivo }}
             </span>
           </div>
-          <p class="mt-1 text-xs font-semibold">
+          <p class="mt-1.5 text-xs font-bold">
             {{ mensajeEstadoCamara }}
-          </p>
-          <p class="mt-0.5 text-[11px] text-slate-500">
-            Si otra persona se asoma a la cámara (2 o más rostros detectados), el cuestionario se bloquea automáticamente en el acto.
           </p>
         </div>
       </div>
 
-      <!-- Controles de modo en vivo / prueba rápida -->
-      <div class="flex flex-wrap items-center gap-2">
+      <!-- Controles de modo en vivo / prueba rápida en Cápsulas con Iconos SVG -->
+      <div class="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           @click="establecerModoDeteccion(null)"
-          class="rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+          class="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-extrabold transition"
           :class="
             modoSimulacionForzada === null
               ? 'border-emerald-600 bg-emerald-600 text-white shadow'
               : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
           "
         >
-          🎥 Detección Real por Cámara
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <span>Detección Real</span>
         </button>
         <button
           type="button"
           @click="establecerModoDeteccion(2)"
-          class="rounded-xl border px-3 py-1.5 text-xs font-bold transition"
+          class="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-extrabold transition"
           :class="
             modoSimulacionForzada === 2
               ? 'border-rose-600 bg-rose-600 text-white shadow'
               : 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
           "
         >
-          👥 Probar Bloqueo (2 Personas)
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Probar Bloqueo (2 Personas)</span>
         </button>
       </div>
     </div>

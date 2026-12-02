@@ -26,6 +26,7 @@ MAPA DEL ARCHIVO: frontend/src/componentes/PortadaCuadernoScroll.vue
 // La primera línea ejecutiva (`import { computed, onBeforeUnmount, onMounted, ref } from 'vue'`)
 // importa el sistema reactivo de Vue 3.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { usarInstaladorAppPc } from '../estados/instalador_app_pc'
 import { usarSesionUsuario } from '../estados/sesion_usuario'
 import LogoContigo from './LogoContigo.vue'
 import EscenaScrollCoordinador from './escenas_scroll/EscenaScrollCoordinador.vue'
@@ -36,6 +37,7 @@ import EscenaScrollSupervisor from './escenas_scroll/EscenaScrollSupervisor.vue'
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí leemos el usuario y rol activo, y mantenemos el progreso interpolado a 60 FPS.
 const { usuarioActual, rolActivo, cambiarSeccionFormador } = usarSesionUsuario()
+const { solicitarInstalacionAppPc } = usarInstaladorAppPc()
 const contenedorScrollRef = ref<HTMLElement | null>(null)
 const progresoObjetivo = ref<number>(0)
 const progresoSuave = ref<number>(0)
@@ -133,10 +135,22 @@ Aquí pintamos el escenario sticky con el tono de azul del rol y su animación 3
       <!-- Cabecera con Logo Contigo exacto y salto al panel -->
       <div class="relative z-20 mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4">
        
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-2.5">
           <span class="hidden rounded-full border border-white/20 bg-white/10 px-4 py-1.5 font-mono text-xs font-bold text-sky-200 sm:inline-block">
             Scroll: {{ Math.round(progresoSuave * 100) }}%
           </span>
+          <button
+            v-if="rolActivo === 'formador'"
+            type="button"
+            @click="cambiarSeccionFormador('visualizacion_publicaciones')"
+            class="inline-flex items-center gap-1.5 rounded-full border border-emerald-300/60 bg-emerald-400/20 px-4 py-2 text-xs font-extrabold text-white shadow-md hover:bg-emerald-400 hover:text-slate-950"
+          >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span>Visualización de Publicación</span>
+          </button>
           <button type="button" @click="bajarAlPanel" class="rounded-full bg-white px-4 py-2 text-xs font-extrabold text-[#26287A] shadow-lg hover:bg-sky-100">
             Ir al Panel Operativo ↓
           </button>
@@ -191,11 +205,25 @@ Aquí pintamos el escenario sticky con el tono de azul del rol y su animación 3
       </div>
 
       <!-- Pie -->
-      <div class="relative z-20 mx-auto flex w-full max-w-7xl items-center justify-between text-xs text-sky-200">
+      <div class="relative z-20 mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3 text-xs text-sky-200">
         <span>Contigo Call Center · Back Office &amp; Operaciones</span>
-        <button type="button" @click="bajarAlPanel" class="font-semibold underline hover:text-white">
-          Ir directo al panel operativo →
-        </button>
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            @click="solicitarInstalacionAppPc"
+            class="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-3.5 py-1.5 text-xs font-extrabold text-white transition hover:bg-white hover:text-[#26287A]"
+          >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <span>Descargar App para PC</span>
+          </button>
+          <button type="button" @click="bajarAlPanel" class="font-semibold underline hover:text-white">
+            Ir directo al panel operativo →
+          </button>
+        </div>
       </div>
     </div>
   </section>

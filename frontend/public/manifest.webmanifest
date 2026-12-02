@@ -1,0 +1,20 @@
+{
+  "id": "/?modo=app_pc",
+  "name": "Contigo Notificaciones PC",
+  "short_name": "Contigo PC",
+  "description": "App ultraligera de escritorio para recibir publicaciones, contenidos actualizados e incidencias en tiempo real.",
+  "start_url": "/?modo=app_pc",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FBFBFD",
+  "theme_color": "#282D8C",
+  "icons": [
+    {
+      "src": "/icono-app-pc.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -24,8 +24,10 @@ import type { UsuarioAutenticado } from '../tipos/modelos'
 // Aquí guardamos el usuario autenticado y la sección activa del menú del Formador.
 export type SeccionMenuFormador =
   | 'home'
+  | 'visualizacion_publicaciones'
   | 'registrar_personal'
   | 'contenido_ia'
+  | 'contenido_bloques'
   | 'quices_evaluaciones'
   | 'metricas_general'
   | 'chat_ia'
@@ -58,7 +60,11 @@ function guardarSesionUsuario(usuario: UsuarioAutenticado): void {
 }
 
 function cambiarSeccionFormador(nuevaSeccion: SeccionMenuFormador): void {
-  if (nuevaSeccion === 'chat_ia' && quizEnCurso.value) {
+  if (
+    (nuevaSeccion === 'chat_ia' ||
+      (nuevaSeccion === 'contenido_bloques' && usuarioActual.value?.rol === 'aprendiz')) &&
+    quizEnCurso.value
+  ) {
     return
   }
   seccionFormadorActiva.value = nuevaSeccion
@@ -67,7 +73,12 @@ function cambiarSeccionFormador(nuevaSeccion: SeccionMenuFormador): void {
 
 function establecerQuizEnCurso(activo: boolean): void {
   quizEnCurso.value = activo
-  if (activo && seccionFormadorActiva.value === 'chat_ia') {
+  if (
+    activo &&
+    (seccionFormadorActiva.value === 'chat_ia' ||
+      (seccionFormadorActiva.value === 'contenido_bloques' &&
+        usuarioActual.value?.rol === 'aprendiz'))
+  ) {
     seccionFormadorActiva.value =
       usuarioActual.value?.rol === 'formador'
         ? 'quices_evaluaciones'

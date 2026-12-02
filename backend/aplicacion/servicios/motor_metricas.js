@@ -25,6 +25,7 @@ import {
   listarRespuestasDeAprendiz,
   listarTodasLasRespuestasRespondidas,
 } from '../modelos/evaluacion.js'
+import { listarTodosLosUsuarios } from '../modelos/usuario.js'
 import {
   MATRIZ_EVALUACION_ELIMINATORIA,
   PLAN_FORMACION_12_DIAS,
@@ -110,38 +111,53 @@ function calcularRachas(respuestas) {
   return { rachaActual, mejorRacha }
 }
 
-export async function construirReporteMetricasAprendiz(aprendiz) {
+export async function construirReporteMetricasAprendiz(aprendiz, opciones = {}) {
   const [listaAreas, respuestas, observaciones] = await Promise.all([
     listarAreasConMateriales(),
     listarRespuestasDeAprendiz(aprendiz.id),
     listarObservacionesPorAprendiz(aprendiz.id),
   ])
 
-  const totalRespondidas = respuestas.length
-  const totalAciertos = respuestas.filter((r) => r.es_correcta).length
+  const tomarEnCuentaQuizDiario =
+    opciones.incluirDiarios !== undefined
+      ? Boolean(opciones.incluirDiarios)
+      : Boolean(aprendiz.tomar_en_cuenta_quiz_diario)
+  const respuestasFinal = respuestas.filter((r) => Boolean(r.es_evaluacion_final))
+  const respuestasDiarias = respuestas.filter((r) => !r.es_evaluacion_final)
+
+  // Si tomar_en_cuenta_quiz_diario está desactivado, los quices diarios son
+  // provisionales y no suman a la nota oficial (solo importa la Evaluación Final).
+  // Si está activo (por defecto para aprendices) o si el Dashboard pide incluir diarios,
+  // se incluyen todas las respuestas en el cálculo de métricas.
+  const respuestasComputables = tomarEnCuentaQuizDiario
+    ? respuestas
+    : respuestasFinal
+
+  const totalRespondidas = respuestasComputables.length
+  const totalAciertos = respuestasComputables.filter((r) => r.es_correcta).length
   const totalFallos = totalRespondidas - totalAciertos
   const puntajeActual = totalAciertos * PUNTOS_POR_ACIERTO
   const puntajeMeta = ajustes.PUNTAJE_META_APROBACION
   const puntajeFaltante = Math.max(0, puntajeMeta - puntajeActual)
-  const { rachaActual, mejorRacha } = calcularRachas(respuestas)
-  const sumaTiempos = respuestas.reduce((ac, r) => ac + Number(r.tiempo_segundos || 0), 0)
+  const { rachaActual, mejorRacha } = calcularRachas(respuestasComputables)
+  const sumaTiempos = respuestasComputables.reduce((ac, r) => ac + Number(r.tiempo_segundos || 0), 0)
   const promedioTiempo = totalRespondidas > 0 ? Number((sumaTiempos / totalRespondidas).toFixed(1)) : 0.0
+
+  // Métricas informativas de práctica provisional (quices diarios)
+  const totalDiariasProvisional = respuestasDiarias.length
+  const aciertosDiariosProvisional = respuestasDiarias.filter((r) => r.es_correcta).length
+  const fallosDiariosProvisional = totalDiariasProvisional - aciertosDiariosProvisional
 
   const conteoPorArea = {}
   const habilidadesAcertadas = {}
   const fallosPorHabilidad = {}
   const diasCompletadosSet = new Set()
-  let evalFinalPresentada = false
-  let aciertosFinal = 0
-  let totalFinal = 0
+  let evalFinalPresentada = respuestasFinal.length > 0
+  let aciertosFinal = respuestasFinal.filter((r) => r.es_correcta).length
+  let totalFinal = respuestasFinal.length
 
-  for (const r of respuestas) {
+  for (const r of respuestasComputables) {
     if (r.dia_organigrama) diasCompletadosSet.add(Number(r.dia_organigrama))
-    if (r.es_evaluacion_final) {
-      evalFinalPresentada = true
-      totalFinal += 1
-      if (r.es_correcta) aciertosFinal += 1
-    }
     if (!conteoPorArea[r.area_id]) {
       conteoPorArea[r.area_id] = { respondidas: 0, aciertos: 0, fallos: 0, habFalladas: {} }
     }
@@ -167,7 +183,7 @@ export async function construirReporteMetricasAprendiz(aprendiz) {
     const porcentaje = est.respondidas > 0 ? Number(((est.aciertos / est.respondidas) * 100).toFixed(1)) : 0.0
     const habCriticas = Object.entries(est.habFalladas).sort((a, b) => b[1] - a[1]).map(([h, c]) => `${h} (${c} fallos)`)
     const diag = est.respondidas === 0
-      ? `Sin evaluaciones aún en ${area.nombre_area}.`
+      ? `Sin evaluaciones computables en ${area.nombre_area}.`
       : porcentaje >= 80
         ? `Operación sólida en ${area.nombre_area} (${est.aciertos} bien / ${est.fallos} mal).`
         : `En esta operación (${area.nombre_area}) está muy corto en: ${habCriticas.join(', ') || area.habilidades_clave}. Toca reforzar.`
@@ -194,28 +210,44 @@ export async function construirReporteMetricasAprendiz(aprendiz) {
   }
 
   const areasConIntentos = desglosePorArea.filter((d) => d.preguntas_respondidas > 0)
-  let areaMayorAfinidad = aprendiz.area_sugerida_formador || 'Por determinar (sin evaluaciones)'
-  let recomendacion = 'Aún sin evaluaciones suficientes para perfilar su área.'
+  let areaMayorAfinidad = aprendiz.area_sugerida_formador || 'Por determinar (pendiente Evaluación Final)'
+  let recomendacion = tomarEnCuentaQuizDiario
+    ? 'Evaluando con Evaluación Final + Refuerzo de Quices Diarios activo.'
+    : 'Pendiente presentar la Evaluación Final (Quices diarios en modo provisional).'
 
   if (areasConIntentos.length > 0) {
     const mejor = [...areasConIntentos].sort((a, b) => b.porcentaje_dominio - a.porcentaje_dominio || b.aciertos - a.aciertos)[0]
     areaMayorAfinidad = aprendiz.area_sugerida_formador || mejor.nombre_area
-    recomendacion = `Sugerido para «${areaMayorAfinidad}» — Rendimiento: ${mejor.aciertos} bien / ${mejor.fallos} mal (${mejor.porcentaje_dominio}% dominio).`
+    recomendacion = `Sugerido para «${areaMayorAfinidad}» — Rendimiento computable: ${mejor.aciertos} bien / ${mejor.fallos} mal (${mejor.porcentaje_dominio}% dominio).`
   } else if (aprendiz.area_sugerida_formador) {
     recomendacion = `Asignación sugerida por el Formador: «${aprendiz.area_sugerida_formador}».`
   }
 
-  const evaluacionEliminatoria = calcularEvaluacionEliminatoria(respuestas)
+  const porcentajeEvalFinal = totalFinal > 0 ? Number(((aciertosFinal / totalFinal) * 100).toFixed(1)) : 0
+  const evaluacionEliminatoria = calcularEvaluacionEliminatoria(respuestasComputables)
+
+  // Si solo cuenta la Evaluación Final y ya la presentó, la nota global se alinea con la Evaluación Final
+  if (!tomarEnCuentaQuizDiario && evalFinalPresentada && evaluacionEliminatoria.nota_global_ponderada < porcentajeEvalFinal) {
+    evaluacionEliminatoria.nota_global_ponderada = porcentajeEvalFinal
+  }
+
+  const aprobadoOficial =
+    (evalFinalPresentada && porcentajeEvalFinal >= 85) ||
+    evaluacionEliminatoria.certificado_aprobado ||
+    (totalRespondidas > 0 && puntajeFaltante === 0)
 
   return {
     aprendiz_id: Number(aprendiz.id),
     cedula: aprendiz.identificador_acceso,
     nombre_completo: aprendiz.nombre_completo,
+    tomar_en_cuenta_quiz_diario: tomarEnCuentaQuizDiario,
+    quices_diarios_provisionales: totalDiariasProvisional,
+    aciertos_diarios_provisionales: aciertosDiariosProvisional,
+    fallos_diarios_provisionales: fallosDiariosProvisional,
     puntaje_actual: puntajeActual,
     puntaje_meta: puntajeMeta,
     puntaje_faltante_para_aprobar: puntajeFaltante,
-    aprobado_para_ingreso:
-      puntajeFaltante === 0 || evaluacionEliminatoria.certificado_aprobado,
+    aprobado_para_ingreso: aprobadoOficial,
     racha_aciertos_actual: rachaActual,
     mejor_racha_aciertos: mejorRacha,
     promedio_tiempo_segundos: promedioTiempo,
@@ -225,7 +257,7 @@ export async function construirReporteMetricasAprendiz(aprendiz) {
     dias_completados: Array.from(diasCompletadosSet).sort((a, b) => a - b),
     total_dias_plan: PLAN_FORMACION_12_DIAS.length,
     evaluacion_final_presentada: evalFinalPresentada,
-    porcentaje_evaluacion_final: totalFinal > 0 ? Number(((aciertosFinal / totalFinal) * 100).toFixed(1)) : 0,
+    porcentaje_evaluacion_final: porcentajeEvalFinal,
     evaluacion_eliminatoria: evaluacionEliminatoria,
     area_mayor_afinidad: areaMayorAfinidad,
     area_sugerida_formador: aprendiz.area_sugerida_formador || '',
@@ -237,13 +269,28 @@ export async function construirReporteMetricasAprendiz(aprendiz) {
   }
 }
 
-export async function analizarAlertasGlobalesFormador() {
-  const [listaAreas, todasRespuestas] = await Promise.all([
+export async function analizarAlertasGlobalesFormador(opciones = {}) {
+  const [listaAreas, todasRespuestas, usuarios] = await Promise.all([
     listarAreasConMateriales(),
     listarTodasLasRespuestasRespondidas(),
+    listarTodosLosUsuarios(),
   ])
+  const incluirTodosDiarios = opciones.incluirDiarios !== false
+  const mapaTomarDiario = new Map(
+    usuarios.map((u) => [Number(u.id), Boolean(u.tomar_en_cuenta_quiz_diario)]),
+  )
+  // En el Dashboard se muestran por defecto los quices diarios + evaluación final,
+  // salvo cuando se filtra explícitamente solo a los oficiales.
+  const respuestasDashboard = incluirTodosDiarios
+    ? todasRespuestas
+    : todasRespuestas.filter(
+        (r) =>
+          Boolean(r.es_evaluacion_final) ||
+          Boolean(mapaTomarDiario.get(Number(r.aprendiz_id))),
+      )
+
   return listaAreas.map((area) => {
-    const resp = todasRespuestas.filter((r) => Number(r.area_id) === Number(area.id))
+    const resp = respuestasDashboard.filter((r) => Number(r.area_id) === Number(area.id))
     const total = resp.length
     const fallos = resp.filter((r) => !r.es_correcta).length
     const aciertos = total - fallos

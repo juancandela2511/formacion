@@ -99,7 +99,9 @@ enrutadorAutenticacion.put('/usuarios/:id/permisos', async (req, res) => {
       rol: cuerpo.rol,
       activo: cuerpo.activo,
       permisos: cuerpo.permisos,
+      areas_asignadas: cuerpo.areas_asignadas,
       area_sugerida_formador: cuerpo.area_sugerida_formador,
+      tomar_en_cuenta_quiz_diario: cuerpo.tomar_en_cuenta_quiz_diario,
     })
     if (!actualizado) {
       return res.status(404).json({ detail: 'El usuario solicitado no existe.' })

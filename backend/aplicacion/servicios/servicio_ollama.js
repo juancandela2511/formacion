@@ -20,17 +20,30 @@ import { ajustes } from '../configuracion/ajustes.js'
 import { validarPreguntaOllamaJSON } from '../esquemas/quiz.js'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
-// Aquí definimos el prompt de sistema que exige JSON estructurado a Ollama.
+// Aquí definimos el prompt de sistema que exige JSON estructurado y estricta fidelidad al material sin alucinaciones.
 const INSTRUCCION_SISTEMA_OLLAMA = `
-Eres un evaluador corporativo experto. A partir del MATERIAL DE ESTUDIO subido por el Formador,
-genera UNA pregunta práctica e interactiva con 4 opciones. Señala específicamente qué paso de la operación está corto y qué debe reforzar.
+Eres un evaluador técnico y corporativo de alta precisión. Tu tarea es generar UNA pregunta práctica e interactiva con 4 opciones basada ÚNICA Y EXCLUSIVAMENTE en el «MATERIAL DE ESTUDIO» subido por el Formador.
+
+REGLAS ESTRICTAS DE FIDELIDAD AL MATERIAL (CERO ALUCINACIÓN - CERO INVENCIÓN):
+1. BÁSATE 100% EN EL TEXTO DEL MATERIAL: Toda pregunta, concepto, opción y refuerzo debe provenir directamente de lo que dice el material adjunto.
+2. TIENES ESTRICTAMENTE PROHIBIDO INVENTAR O MEZCLAR TECNOLOGÍAS/TEMAS AJENOS:
+   - Si el material trata sobre Excel, NO menciones Python, SQL, Java ni herramientas que no estén explícitamente en el texto.
+   - Si el material trata sobre logística de Ontime (Alina, Padua, Incidencias, Recogidas), NO introduzcas conceptos teóricos externos que no aparezcan en la información subida.
+   - Si un dato o procedimiento no está en el material, NO lo asumas ni lo inventes.
+3. PREGUNTAS CORTAS Y OPCIONES EQUILIBRADAS EN CARACTERES:
+   - La pregunta ("enunciado_pregunta") debe ser CORTA, clara y directa (máximo 90 caracteres, fácil de leer).
+   - Las 4 opciones deben ser CORTAS (entre 25 y 60 caracteres cada una) y tener APROXIMADAMENTE LA MISMA CANTIDAD DE CARACTERES entre sí (diferencia máxima de 12 caracteres entre la más corta y la más larga).
+   - La opción correcta debe derivarse fielmente del texto suministrado.
+   - Las 3 opciones incorrectas (distractores) deben ser errores del MISMO tema del material, NUNCA temas ajenos.
+4. EXPLICACIÓN DE REFUERZO: Breve (1 frase clara) indicando exactamente qué punto del material repasar.
+
 Responde ÚNICAMENTE con un objeto JSON válido con estas claves exactas:
 {
-  "enunciado_pregunta": "Pregunta clara sobre la operación",
-  "opciones": ["Opción A", "Opción B", "Opción C", "Opción D"],
+  "enunciado_pregunta": "¿Pregunta corta y clara sobre el material?",
+  "opciones": ["Opción A corta", "Opción B mismo largo", "Opción C mismo largo", "Opción D mismo largo"],
   "indice_correcto": 0,
-  "habilidad_evaluada": "Habilidad técnica del día",
-  "explicacion_refuerzo": "Diagnóstico específico: en esta operación está corto en X protocolo, toca reforzar...",
+  "habilidad_evaluada": "Tema específico evaluado del material",
+  "explicacion_refuerzo": "Refuerzo breve y concreto según el material.",
   "tipo_interaccion": "correo_corporativo | arrastrar_soltar | seleccion_multiple"
 }
 `.trim()
@@ -62,6 +75,47 @@ function construirContextoInteractivo({ modalidad, nombre_area, tema_especifico,
   return { escenario_operativo: `Simulación Día ${dia_organigrama} — ${nombre_area}` }
 }
 
+function recortarTextoEnPalabra(texto = '', maxLen = 60) {
+  const limpio = String(texto || '').replace(/\s+/g, ' ').trim()
+  if (limpio.length <= maxLen) return limpio
+  const corte = limpio.slice(0, maxLen)
+  const ultimoEspacio = corte.lastIndexOf(' ')
+  return (ultimoEspacio > Math.floor(maxLen * 0.55) ? corte.slice(0, ultimoEspacio) : corte)
+    .replace(/[,;:\-–—\s]+$/, '')
+    .trim()
+}
+
+function equilibrarPreguntaQuiz(pregunta) {
+  const enunciado = recortarTextoEnPalabra(pregunta.enunciado_pregunta, 105)
+  const opcionesLimpias = (pregunta.opciones || []).map((o) =>
+    recortarTextoEnPalabra(String(o || '').replace(/^[A-D1-4][\)\.\-:]\s*/i, '').replace(/\.+$/, ''), 68),
+  )
+  const longitudes = opcionesLimpias.map((o) => o.length)
+  const minLen = Math.min(...longitudes)
+  const maxPermitido = Math.max(38, Math.min(68, minLen + 18))
+  const opcionesBalanceadas = opcionesLimpias.map((o) =>
+    o.length > maxPermitido ? recortarTextoEnPalabra(o, maxPermitido) : o,
+  )
+
+  const pares = opcionesBalanceadas.map((texto, idx) => ({
+    texto,
+    esCorrecta: idx === Number(pregunta.indice_correcto),
+  }))
+  for (let i = pares.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const tmp = pares[i]
+    pares[i] = pares[j]
+    pares[j] = tmp
+  }
+
+  return {
+    ...pregunta,
+    enunciado_pregunta: enunciado,
+    opciones: pares.map((p) => p.texto),
+    indice_correcto: Math.max(0, pares.findIndex((p) => p.esCorrecta)),
+  }
+}
+
 function construirPreguntaRespaldo({ nombre_area, habilidades_clave, tema_especifico, contenido_texto, dia_organigrama = 1, numero_orden = 1 }) {
   const oraciones = String(contenido_texto || '').replace(/\n/g, ' ').split('.').map((o) => o.trim()).filter((o) => o.length > 20)
   const oracionClave = oraciones.length > 0 ? oraciones[(numero_orden - 1) % oraciones.length] : String(contenido_texto).slice(0, 140).trim()
@@ -69,50 +123,51 @@ function construirPreguntaRespaldo({ nombre_area, habilidades_clave, tema_especi
   const habilidad = listaHab.length > 0 ? listaHab[(numero_orden - 1) % listaHab.length] : tema_especifico
   const modalidad = elegirModalidadInteractiva(numero_orden)
 
-  const opcionCorrecta = modalidad === 'correo_corporativo'
-    ? `Responder correo aplicando el protocolo: «${oracionClave}».`
-    : `Ejecutar en operación: «${oracionClave}».`
+  const claveCorta = recortarTextoEnPalabra(oracionClave, 52)
+  const habCorta = recortarTextoEnPalabra(habilidad, 24)
+  const temaCorto = recortarTextoEnPalabra(tema_especifico, 28)
 
-  const opciones = [
+  const opcionCorrecta = claveCorta
+  const opcionesBase = [
     opcionCorrecta,
-    `Omitir la validación de «${habilidad}» y cerrar el ticket sin respaldo.`,
-    `Transferir el caso sin verificar el protocolo de «${tema_especifico}».`,
-    `Improvisar una respuesta manual fuera del estándar del Día ${dia_organigrama}.`,
-  ].sort(() => Math.random() - 0.5)
+    recortarTextoEnPalabra(`Omitir el paso de ${habCorta} y cerrar sin validar`, 54),
+    recortarTextoEnPalabra(`Pasar el caso sin revisar ${temaCorto}`, 54),
+    recortarTextoEnPalabra(`Responder al azar sin seguir la guía actual`, 54),
+  ]
 
   const enunciado = modalidad === 'correo_corporativo'
-    ? `[Día ${dia_organigrama} · Simulación de Correo] Recibiste un correo urgente en ${nombre_area} sobre «${tema_especifico}». Elige la respuesta oficial:`
+    ? `Correo sobre «${temaCorto}»: ¿qué acción debes responder?`
     : modalidad === 'arrastrar_soltar'
-      ? `[Día ${dia_organigrama} · Arrastrar al Flujo] En ${nombre_area} (${tema_especifico}), arrastra la acción correcta para «${habilidad}»:`
-      : `[Día ${dia_organigrama} · Caso Operativo ${nombre_area}] En «${tema_especifico}», ¿qué acción garantiza el estándar en «${habilidad}»?`
+      ? `En «${temaCorto}», arrastra la acción correcta:`
+      : `Sobre «${temaCorto}», ¿qué acción es correcta?`
 
-  return {
+  return equilibrarPreguntaQuiz({
     enunciado_pregunta: enunciado,
-    opciones,
-    indice_correcto: opciones.indexOf(opcionCorrecta),
+    opciones: opcionesBase,
+    indice_correcto: 0,
     habilidad_evaluada: habilidad,
     tipo_interaccion: modalidad,
     contexto_interactivo: construirContextoInteractivo({ modalidad, nombre_area, tema_especifico, habilidad, oracionClave, dia_organigrama }),
-    explicacion_refuerzo: `Diagnóstico operativo (${nombre_area} - Día ${dia_organigrama}): En esta operación de «${tema_especifico}» estás corto en «${habilidad}». Toca que refuerces: «${oracionClave}».`,
-  }
+    explicacion_refuerzo: `Refuerzo (${nombre_area} · Día ${dia_organigrama}): en «${temaCorto}» aplica: ${claveCorta}.`,
+  })
 }
 
 export async function generarPreguntaConOllama(datos) {
   const modalidad = elegirModalidadInteractiva(datos.numero_orden || 1)
   const prompt = `${INSTRUCCION_SISTEMA_OLLAMA}\nDÍA: ${datos.dia_organigrama || 1}\nMODALIDAD: ${modalidad}\nÁREA: ${datos.nombre_area}\nTEMA: ${datos.tema_especifico}\nMATERIAL:\n${datos.contenido_texto}`
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 9000)
+  const timer = setTimeout(() => ctrl.abort(), 45000)
 
   try {
     const resp = await fetch(`${ajustes.URL_OLLAMA}/api/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: ctrl.signal,
-      body: JSON.stringify({ model: ajustes.MODELO_OLLAMA, prompt, stream: false, format: 'json', options: { temperature: 0.45 } }),
+      body: JSON.stringify({ model: ajustes.MODELO_OLLAMA, prompt, stream: false, format: 'json', options: { temperature: 0.35 } }),
     })
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
     const json = await resp.json()
-    const validada = validarPreguntaOllamaJSON(JSON.parse(json.response || '{}'))
+    const validada = equilibrarPreguntaQuiz(validarPreguntaOllamaJSON(JSON.parse(json.response || '{}')))
     return {
       ...validada,
       tipo_interaccion: modalidad,
@@ -139,6 +194,83 @@ function limpiarNombreHumano(nombreCrudo = 'compañero') {
     .trim()
 }
 
+const STOPWORDS_CHAT_ES = new Set([
+  'que', 'como', 'cual', 'cuales', 'cuando', 'donde', 'quien', 'quienes', 'porque',
+  'para', 'por', 'con', 'sin', 'sobre', 'entre', 'hacia', 'desde', 'hasta', 'segun',
+  'una', 'uno', 'unos', 'unas', 'los', 'las', 'del', 'al', 'este', 'esta', 'estos',
+  'estas', 'eso', 'esa', 'esos', 'esas', 'aqui', 'alla', 'todo', 'toda', 'todos',
+  'todas', 'cada', 'mas', 'menos', 'muy', 'solo', 'tambien', 'pero', 'sino', 'aunque',
+  'dime', 'explica', 'explicame', 'cuentame', 'necesito', 'saber', 'quiero', 'puedes',
+  'podrias', 'ayuda', 'ayudame', 'tengo', 'duda', 'pregunta', 'hola', 'buenas',
+  'buenos', 'dias', 'tardes', 'noches', 'favor', 'gracias', 'hay', 'tiene', 'tienen',
+  'debe', 'deben', 'hacer', 'hace', 'hacen', 'trata', 'tratan', 'significa', 'son',
+  'esta', 'estan', 'fue', 'ser', 'ver', 'info', 'informacion', 'tema', 'temas',
+])
+
+function normalizarTextoBuscador(texto = '') {
+  return String(texto || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9ñ\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function puntuarMaterialesPorConsulta(preguntaLimpia, materialesContexto = []) {
+  const norm = normalizarTextoBuscador(preguntaLimpia)
+  const palabrasClave = norm
+    .split(' ')
+    .filter((w) => w.length >= 3 && !STOPWORDS_CHAT_ES.has(w))
+
+  const matchDia = norm.match(/dia\s*(\d{1,2})\b/)
+  const diaPreguntado = matchDia ? Number(matchDia[1]) : 0
+
+  const evaluados = materialesContexto.map((m) => {
+    const tituloN = normalizarTextoBuscador(m.titulo_documento || '')
+    const temaN = normalizarTextoBuscador(m.tema_especifico || '')
+    const subtemaN = normalizarTextoBuscador(m.subtema || '')
+    const tagsN = normalizarTextoBuscador(
+      Array.isArray(m.palabras_clave) ? m.palabras_clave.join(' ') : m.palabras_clave || '',
+    )
+    const areaN = normalizarTextoBuscador(m.nombre_area || '')
+    const cuerpoN = normalizarTextoBuscador(m.contenido_texto || '')
+
+    let puntos = 0
+    let coincidenciasTexto = 0
+
+    if (diaPreguntado > 0 && Number(m.dia_organigrama) === diaPreguntado) {
+      puntos += 15
+    }
+
+    for (const pal of palabrasClave) {
+      let huboEnEstaPalabra = false
+      if (temaN.includes(pal) || subtemaN.includes(pal)) {
+        puntos += 10
+        huboEnEstaPalabra = true
+      }
+      if (tituloN.includes(pal) || tagsN.includes(pal)) {
+        puntos += 8
+        huboEnEstaPalabra = true
+      }
+      if (areaN.includes(pal)) {
+        puntos += 6
+        huboEnEstaPalabra = true
+      }
+      if (cuerpoN.includes(pal)) {
+        puntos += 4
+        huboEnEstaPalabra = true
+      }
+      if (huboEnEstaPalabra) coincidenciasTexto += 1
+    }
+
+    return { material: m, puntos, coincidenciasTexto }
+  })
+
+  evaluados.sort((a, b) => b.puntos - a.puntos)
+  return { palabrasClave, diaPreguntado, evaluados }
+}
+
 export async function conversarConTutorIaOllama({
   mensaje_usuario,
   rol_usuario = 'aprendiz',
@@ -161,21 +293,66 @@ export async function conversarConTutorIaOllama({
     ? materiales_activos
     : []
   if (area_filtro) {
-    const porArea = materialesContexto.filter(
+    materialesContexto = materialesContexto.filter(
       (m) =>
-        String(m.nombre_area || '').toLowerCase() ===
-        String(area_filtro).toLowerCase(),
+        String(m.nombre_area || '').toLowerCase() === String(area_filtro).toLowerCase() ||
+        Boolean(m.es_transversal),
     )
-    if (porArea.length > 0) materialesContexto = porArea
   }
   if (Number(dia_filtro) > 0) {
-    const porDia = materialesContexto.filter(
+    materialesContexto = materialesContexto.filter(
       (m) => Number(m.dia_organigrama || 1) === Number(dia_filtro),
     )
-    if (porDia.length > 0) materialesContexto = porDia
   }
 
-  const fuentesUsadas = materialesContexto.slice(0, 12).map((m) => ({
+  // Saludo puro sin pregunta concreta -> respuesta breve al grano
+  const normSaludo = normalizarTextoBuscador(preguntaLimpia)
+  if (/^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que tal)$/.test(normSaludo)) {
+    return {
+      respuesta: `Hola ${primerNombre}. Indica el procedimiento, área o tema exacto que deseas consultar del material subido.`,
+      motor_ia: 'Tutor IA Preciso',
+      total_documentos_consultados: materialesContexto.length,
+      fuentes: [],
+    }
+  }
+
+  // REGLA ESTRICTA CERO INVENCIÓN #1: Si no hay documentos cargados en el filtro
+  if (materialesContexto.length === 0) {
+    return {
+      respuesta:
+        `No hay material subido para este filtro${area_filtro ? ` (Área: ${area_filtro})` : ''}${Number(dia_filtro) > 0 ? ` (Día ${dia_filtro})` : ''}. No puedo inventar información sin documentos cargados.`,
+      motor_ia: 'Control Estricto Anti-Invención',
+      total_documentos_consultados: 0,
+      fuentes: [],
+    }
+  }
+
+  // REGLA ESTRICTA CERO INVENCIÓN #2: Verificar coincidencia real con lo que pregunta el usuario
+  const { palabrasClave, diaPreguntado, evaluados } = puntuarMaterialesPorConsulta(
+    preguntaLimpia,
+    materialesContexto,
+  )
+
+  const relevantes = evaluados.filter((x) => x.puntos > 0).slice(0, 4)
+  if (relevantes.length === 0 && (palabrasClave.length > 0 || diaPreguntado > 0)) {
+    const temasDisponibles = Array.from(
+      new Set(materialesContexto.map((m) => `Día ${m.dia_organigrama}: ${m.tema_especifico}`)),
+    )
+      .slice(0, 6)
+      .join(' · ')
+    return {
+      respuesta: `No encontré información subida en el sistema sobre «${preguntaLimpia}». No voy a inventar datos que no estén documentados.\n\nTemas actualmente cargados en este filtro: ${temasDisponibles || 'Sin temas coincidentes'}.`,
+      motor_ia: 'Control Estricto Anti-Invención',
+      total_documentos_consultados: materialesContexto.length,
+      fuentes: [],
+    }
+  }
+
+  const seleccionFinal = (relevantes.length > 0 ? relevantes : evaluados.slice(0, 3)).map(
+    (x) => x.material,
+  )
+
+  const fuentesUsadas = seleccionFinal.map((m) => ({
     id: m.id,
     nombre_area: m.nombre_area,
     dia_organigrama: m.dia_organigrama,
@@ -184,41 +361,38 @@ export async function conversarConTutorIaOllama({
     tipo_recurso: m.tipo_recurso || 'texto',
   }))
 
-  const bloqueConocimiento =
-    materialesContexto.length > 0
-      ? materialesContexto
-          .slice(0, 12)
-          .map(
-            (m) =>
-              `Día ${m.dia_organigrama} (${m.nombre_area}) - ${m.titulo_documento}: ${m.contenido_texto}`,
-          )
-          .join('\n\n')
-      : 'Todavía no hay documentos cargados en esta área o día.'
+  const bloqueConocimiento = seleccionFinal
+    .map(
+      (m) =>
+        `FUENTE: ${m.titulo_documento} (Área: ${m.nombre_area} · Día ${m.dia_organigrama} · Tema: ${m.tema_especifico})\nCONTENIDO EXACTO:\n${String(m.contenido_texto || '').slice(0, 1400)}`,
+    )
+    .join('\n\n---\n\n')
 
   const historialTexto = Array.isArray(historial_mensajes)
     ? historial_mensajes
-        .slice(-6)
-        .map((h) => `${h.emisor === 'ia' ? 'Tutor' : primerNombre}: ${h.texto}`)
+        .slice(-4)
+        .map((h) => `${h.emisor === 'ia' ? 'IA' : primerNombre}: ${h.texto}`)
         .join('\n')
     : ''
 
   const promptChat = `
-Eres un compañero y tutor experto de Contigo Call Center y Ontime que conversa por chat con ${nombreHumano}.
-REGLAS DE ESTILO OBLIGATORIAS:
-- Habla de forma 100% humana, natural, cálida y fluida, como en un chat real de WhatsApp o Teams con un compañero de trabajo.
-- Dirígete a la persona solo por su nombre (${primerNombre} o ${nombreHumano}), NUNCA pongas su rol entre paréntesis como "(Formador)" o "(Supervisor)", ni uses corchetes como "[DOCUMENTO #1]", ni listas robóticas llenas de etiquetas técnicas.
-- Explica con tus propias palabras de manera sencilla, cercana y conversacional basándote únicamente en la información subida que tienes disponible aquí abajo.
+Eres un asistente técnico corporativo de precisión absoluta. Respondes a ${primerNombre}.
+REGLAS INQUEBRANTABLES:
+1. VE DIRECTO AL GRANO: sin saludos largos, sin relleno, sin frases genéricas ni preguntas innecesarias al final.
+2. RESPONDE CON DATOS EXACTOS: usa viñetas concretas, pasos exactos, nombres de procesos o cifras que estén literalmente en las FUENTES abajo.
+3. CERO INVENCIÓN: si la pregunta (o una parte puntual de la pregunta) NO está respondida en las FUENTES abajo, dilo explícitamente: "No tengo información subida sobre ese punto específico." NUNCA supongas ni agregues conocimiento externo.
+4. Indica al final en una sola línea qué documento y día respalda tu respuesta.
 
-INFORMACIÓN DISPONIBLE EN EL SISTEMA:
+FUENTES VERIFICADAS DEL SISTEMA:
 ${bloqueConocimiento}
 
-${historialTexto ? `CONVERSACIÓN RECIENTE:\n${historialTexto}\n` : ''}
-MENSAJE DE ${primerNombre}:
+${historialTexto ? `CONTEXTO PREVIO:\n${historialTexto}\n` : ''}
+PREGUNTA EXACTA:
 ${preguntaLimpia}
 `.trim()
 
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 10000)
+  const timer = setTimeout(() => ctrl.abort(), 45000)
 
   try {
     const resp = await fetch(`${ajustes.URL_OLLAMA}/api/generate`, {
@@ -229,7 +403,7 @@ ${preguntaLimpia}
         model: ajustes.MODELO_OLLAMA,
         prompt: promptChat,
         stream: false,
-        options: { temperature: 0.45 },
+        options: { temperature: 0.15 },
       }),
     })
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
@@ -241,17 +415,15 @@ ${preguntaLimpia}
 
     return {
       respuesta: textoRespuesta,
-      motor_ia: `Ollama (${ajustes.MODELO_OLLAMA})`,
-      total_documentos_consultados: materialesContexto.length,
+      motor_ia: `Ollama (${ajustes.MODELO_OLLAMA}) · Modo Preciso`,
+      total_documentos_consultados: seleccionFinal.length,
       fuentes: fuentesUsadas,
     }
   } catch {
     return construirRespuestaTutorLocal({
       preguntaLimpia,
-      rol_usuario,
-      nombreHumano,
-      primerNombre,
-      materialesContexto,
+      palabrasClave,
+      seleccionFinal,
       fuentesUsadas,
     })
   } finally {
@@ -261,87 +433,45 @@ ${preguntaLimpia}
 
 function construirRespuestaTutorLocal({
   preguntaLimpia,
-  rol_usuario,
-  nombreHumano,
-  primerNombre,
-  materialesContexto,
-  fuentesUsadas,
+  palabrasClave = [],
+  seleccionFinal = [],
+  fuentesUsadas = [],
 }) {
-  if (materialesContexto.length === 0) {
+  if (!seleccionFinal.length) {
     return {
-      respuesta:
-        rol_usuario === 'formador'
-          ? `Hola ${primerNombre}, por ahora no tengo ningún documento o archivo cargado en esta sección. Apenas subas un texto, un PDF o una imagen en Contenido & IA, lo leo de inmediato para que podamos conversar sobre eso.`
-          : `Hola ${primerNombre}, todavía no han subido material para este filtro. Si quieres, selecciona "Todas las áreas" y "Todos los días" a la izquierda para que repasemos juntos el plan de formación de 12 días.`,
-      motor_ia: 'Tutor IA Contigo',
+      respuesta: `No encontré material subido que responda a «${preguntaLimpia}». Sube un documento sobre ese tema para poder consultarlo.`,
+      motor_ia: 'Control Estricto Anti-Invención',
       total_documentos_consultados: 0,
       fuentes: [],
     }
   }
 
-  const textoBajo = preguntaLimpia.toLowerCase()
+  const bloquesDirectos = seleccionFinal.slice(0, 2).map((mat) => {
+    const textoLimpio = String(mat.contenido_texto || '')
+      .replace(/^\[[^\]]+\]:\s*/g, '')
+      .trim()
+    const oraciones = textoLimpio
+      .split(/(?<=[.!?\n])\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 10)
 
-  // Si saluda de forma casual
-  if (/^(hola|buenas|buenos dias|buenas tardes|hey|que tal|como estas)\b/i.test(textoBajo) && textoBajo.length < 28) {
-    return {
-      respuesta: `¡Hola ${primerNombre}! Qué gusto saludarte. Aquí tengo a la mano toda la información que se ha subido al sistema. Cuéntame, ¿qué tema o día del plan de 12 días quieres que repasemos hoy?`,
-      motor_ia: 'Tutor IA Contigo',
-      total_documentos_consultados: materialesContexto.length,
-      fuentes: fuentesUsadas,
-    }
-  }
-
-  const palabrasConsulta = textoBajo
-    .replace(/[^a-záéíóúñ0-9\s]/gi, ' ')
-    .split(/\s+/)
-    .filter((p) => p.length > 2)
-
-  // Detectar si preguntó por un día específico (ej. "día 3" o "dia 6")
-  const matchDia = textoBajo.match(/d[ií]a\s*(\d{1,2})/i)
-  const diaPreguntado = matchDia ? Number(matchDia[1]) : 0
-
-  const materialesPuntuados = materialesContexto
-    .map((m) => {
-      const textoCompleto =
-        `${m.nombre_area} ${m.titulo_documento} ${m.tema_especifico} ${m.contenido_texto}`.toLowerCase()
-      let puntos = 0
-      if (diaPreguntado > 0 && Number(m.dia_organigrama) === diaPreguntado) {
-        puntos += 25
-      }
-      for (const palabra of palabrasConsulta) {
-        if (textoCompleto.includes(palabra)) puntos += 3
-        if (String(m.tema_especifico || '').toLowerCase().includes(palabra))
-          puntos += 5
-        if (String(m.nombre_area || '').toLowerCase().includes(palabra))
-          puntos += 4
-      }
-      return { material: m, puntos }
+    const oracionesCoincidentes = oraciones.filter((or) => {
+      const n = normalizarTextoBuscador(or)
+      return palabrasClave.some((p) => n.includes(p))
     })
-    .sort((a, b) => b.puntos - a.puntos)
 
-  const seleccionados =
-    materialesPuntuados[0].puntos > 0
-      ? materialesPuntuados.filter((x) => x.puntos > 0).slice(0, 2)
-      : materialesPuntuados.slice(0, 2)
+    const extracto =
+      oracionesCoincidentes.length > 0
+        ? oracionesCoincidentes.slice(0, 4).map((o) => `• ${o}`).join('\n')
+        : oraciones.slice(0, 3).map((o) => `• ${o}`).join('\n')
 
-  const parrafosConversacionales = seleccionados
-    .map(({ material }) => {
-      const contenidoLimpio = String(material.contenido_texto || '')
-        .replace(/^\[[^\]]+\]:\s*/g, '')
-        .trim()
-      return `Sobre lo que vemos en el Día ${material.dia_organigrama} con ${material.nombre_area}, la idea principal es esta: ${contenidoLimpio}`
-    })
-    .join('\n\n')
-
-  const cierreNatural =
-    rol_usuario === 'formador'
-      ? `Si quieres que profundicemos en otro punto o prefieres subir un nuevo PDF o imagen para actualizar este tema, me dices y lo revisamos enseguida.`
-      : `¿Te queda clara esta parte, ${primerNombre}, o quieres que te ponga un caso práctico corto para que entrenemos antes de que hagas el quiz?`
+    return `${mat.titulo_documento} (Día ${mat.dia_organigrama} · ${mat.nombre_area} · Tema: ${mat.tema_especifico}):\n${extracto || textoLimpio.slice(0, 350)}`
+  })
 
   return {
-    respuesta: `Claro que sí, ${nombreHumano}, te explico cómo funciona.\n\n${parrafosConversacionales}\n\n${cierreNatural}`,
-    motor_ia: 'Tutor IA Contigo',
-    total_documentos_consultados: materialesContexto.length,
+    respuesta: bloquesDirectos.join('\n\n'),
+    motor_ia: 'Extractor Directo de Material (Sin Invención)',
+    total_documentos_consultados: seleccionFinal.length,
     fuentes: fuentesUsadas,
   }
 }

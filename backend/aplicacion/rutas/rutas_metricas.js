@@ -31,9 +31,10 @@ import { construirAnaliticaSeniorCompleta } from '../servicios/motor_analitica.j
 
 export const enrutadorMetricas = Router()
 
-enrutadorMetricas.get('/analitica-senior', async (_req, res) => {
+enrutadorMetricas.get('/analitica-senior', async (req, res) => {
   try {
-    const analitica = await construirAnaliticaSeniorCompleta()
+    const incluirDiarios = req.query.incluir_diarios !== 'false'
+    const analitica = await construirAnaliticaSeniorCompleta({ incluirDiarios })
     return res.json(analitica)
   } catch (error) {
     return res.status(500).json({ detail: error.message })
@@ -48,20 +49,29 @@ enrutadorMetricas.get('/aprendiz/:aprendiz_id', async (req, res) => {
         .status(404)
         .json({ detail: 'No se encontró el practicante solicitado.' })
     }
-    const reporte = await construirReporteMetricasAprendiz(aprendiz)
+    const incluirDiarios =
+      req.query.incluir_diarios !== undefined
+        ? req.query.incluir_diarios !== 'false'
+        : undefined
+    const reporte = await construirReporteMetricasAprendiz(aprendiz, { incluirDiarios })
     return res.json(reporte)
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
 })
 
-enrutadorMetricas.get('/aprendices', async (_req, res) => {
+enrutadorMetricas.get('/aprendices', async (req, res) => {
   try {
+    const incluirDiarios = req.query.incluir_diarios !== 'false'
     const usuarios = await listarTodosLosUsuarios()
     const aprendices = usuarios.filter((u) => u.rol === RolUsuario.APRENDIZ)
     const reportes = []
     for (const aprendiz of aprendices) {
-      reportes.push(await construirReporteMetricasAprendiz(aprendiz))
+      reportes.push(
+        await construirReporteMetricasAprendiz(aprendiz, {
+          incluirDiarios: incluirDiarios ? true : undefined,
+        }),
+      )
     }
     reportes.sort(
       (a, b) =>
@@ -74,20 +84,22 @@ enrutadorMetricas.get('/aprendices', async (_req, res) => {
   }
 })
 
-enrutadorMetricas.get('/alertas-formador', async (_req, res) => {
+enrutadorMetricas.get('/alertas-formador', async (req, res) => {
   try {
-    const alertas = await analizarAlertasGlobalesFormador()
+    const incluirDiarios = req.query.incluir_diarios !== 'false'
+    const alertas = await analizarAlertasGlobalesFormador({ incluirDiarios })
     return res.json(alertas)
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
 })
 
-enrutadorMetricas.get('/resumen-supervisor', async (_req, res) => {
+enrutadorMetricas.get('/resumen-supervisor', async (req, res) => {
   try {
+    const incluirDiarios = req.query.incluir_diarios !== 'false'
     const usuarios = await listarTodosLosUsuarios()
     const areas = await listarAreasConMateriales()
-    const alertasColectivas = await analizarAlertasGlobalesFormador()
+    const alertasColectivas = await analizarAlertasGlobalesFormador({ incluirDiarios })
     const areasAltaDemanda = areas
       .filter((a) => a.alta_demanda_operativa)
       .map((a) => a.nombre_area)
@@ -95,7 +107,11 @@ enrutadorMetricas.get('/resumen-supervisor', async (_req, res) => {
     const aprendices = usuarios.filter((u) => u.rol === RolUsuario.APRENDIZ)
     const reportes = []
     for (const ap of aprendices) {
-      reportes.push(await construirReporteMetricasAprendiz(ap))
+      reportes.push(
+        await construirReporteMetricasAprendiz(ap, {
+          incluirDiarios: incluirDiarios ? true : undefined,
+        }),
+      )
     }
     reportes.sort(
       (a, b) =>

@@ -25,6 +25,7 @@ export interface UsuarioAutenticado {
   permisos?: string[]
   areas_asignadas?: string[]
   area_sugerida_formador?: string
+  tomar_en_cuenta_quiz_diario?: boolean
   fecha_registro: string
 }
 
@@ -42,6 +43,7 @@ export interface DatosCrearUsuario {
   rol_creador: RolUsuario
   permisos?: string[]
   areas_asignadas?: string[]
+  tomar_en_cuenta_quiz_diario?: boolean
 }
 
 // [BLOQUE 3 - LÓGICA Y ESTRUCTURAS DE ÁREAS, SOLICITUDES, MATERIALES Y QUIZ]:
@@ -59,6 +61,209 @@ export interface SolicitudPersonalArea {
 
 export type TipoRecursoEstudio = 'texto' | 'pdf' | 'imagen'
 
+export type PlantillaJuegoClasico =
+  | 'juego_mario'
+  | 'juego_pacman'
+  | 'juego_culebrita'
+  | 'juego_tetris'
+  | 'juego_sopa_letras'
+  | 'juego_crucigrama'
+  | 'juego_ahorcado'
+
+export type TipoBloqueInteractivo =
+  | 'texto'
+  | 'lectura'
+  | 'pdf'
+  | 'imagen'
+  | 'video'
+  | 'link_externo'
+  | 'juego_ordenar'
+  | 'juego_emparejar'
+  | 'juego_reto'
+  | 'juego_simulacion'
+  | 'juego_cartas'
+  | PlantillaJuegoClasico
+
+export type FormatoSalidaContenido = 'video' | 'diapositiva' | 'foto'
+
+export interface PreguntaJuegoClasico {
+  pregunta: string
+  opciones: string[]
+  indice_correcto: number
+  explicacion?: string
+  segundo_pausa?: number
+}
+
+export interface PistaCrucigramaItem {
+  palabra: string
+  pista: string
+}
+
+export interface BloqueContenidoInteractivo {
+  id: string
+  tipo: TipoBloqueInteractivo
+  subtitulo: string
+  contenido?: string
+  url_recurso?: string
+  nombre_archivo?: string
+  archivo_base64?: string
+  pasos_orden_correcto?: string[]
+  pares?: Array<{ concepto: string; definicion: string }>
+  opciones?: string[]
+  indice_correcto?: number
+  explicacion?: string
+  palabras_sopa?: string[]
+  pistas_crucigrama?: PistaCrucigramaItem[]
+  palabra_ahorcado?: string
+  pista_ahorcado?: string
+  preguntas_juego?: PreguntaJuegoClasico[]
+  formato_salida?: FormatoSalidaContenido
+  escenas_video?: EscenaVideoCapsula[]
+  pregunta_pausa_mitad?: PreguntaJuegoClasico | null
+}
+
+export type TipoAnimacionEscena =
+  | 'intro_personaje'
+  | 'pasos_flujo'
+  | 'alerta_vs_bien'
+  | 'resumen_meta'
+
+export type TipoVisualTema =
+  | 'planeta_conexiones'
+  | 'atencion_comunicacion'
+  | 'proceso_datos'
+  | 'seguridad_alerta'
+  | 'general'
+
+export interface EscenaVideoCapsula {
+  tipo_animacion?: TipoAnimacionEscena
+  visual_tema?: TipoVisualTema
+  etiqueta_a?: string
+  etiqueta_b?: string
+  titulo: string
+  narracion: string
+  puntos_clave: string[]
+  ejemplo_simple?: string
+  hacer?: string[]
+  evitar?: string[]
+  duracion_segundos: number
+  color_fondo?: string
+}
+
+export interface PublicacionVideo {
+  id: number
+  area_id: number
+  nombre_area: string
+  dia_organigrama: number
+  titulo: string
+  descripcion: string
+  prompt_origen?: string
+  url_video?: string
+  origen_video: 'capsula_ia' | 'api_externa' | 'url_formador'
+  formato_salida?: FormatoSalidaContenido
+  escenas_video: EscenaVideoCapsula[]
+  pregunta_pausa_mitad?: PreguntaJuegoClasico | null
+  duracion_estimada_segundos: number
+  creado_por: string
+  fecha_publicacion: string
+}
+
+export interface ConfiguracionEvaluaciones {
+  preguntas_por_quiz_diario: number
+  evaluaciones_diarias_activas: boolean
+  dias_habilitados: number[]
+  evaluacion_final_disponible: boolean
+  modo_quiz_diario?: 'todos_temas_dia' | 'tema_especifico'
+  material_diario_id?: number | null
+}
+
+export type AudienciaPublicacionTipo = 'todos' | 'dia' | 'area' | 'tema' | 'personas'
+export type AdjuntoPublicacionTipo = 'solo_texto' | 'imagen' | 'material' | 'juego' | 'video'
+export type CategoriaNotificacionPc = 'publicacion' | 'contenido_actualizado' | 'incidencia'
+
+export interface PublicacionMuro {
+  id: number
+  titulo: string
+  texto: string
+  categoria_notificacion?: CategoriaNotificacionPc
+  imagen_base64?: string
+  nombre_imagen?: string
+  tipo_adjunto: AdjuntoPublicacionTipo
+  referencia_id?: number | null
+  referencia_titulo?: string
+  audiencia_tipo: AudienciaPublicacionTipo
+  audiencia_dia?: number | null
+  audiencia_area?: string
+  audiencia_tema?: string
+  audiencia_personas: string[]
+  creado_por: string
+  fecha_publicacion: string
+}
+
+export interface ConfirmacionLecturaUsuario {
+  id: number
+  notificacion_clave: string
+  usuario_id: number
+  identificador_acceso: string
+  nombre_completo: string
+  rol: string
+  origen_confirmacion: 'app_pc' | 'web' | string
+  fecha_confirmacion: string
+}
+
+export interface DestinatarioPendienteLectura {
+  usuario_id: number
+  identificador_acceso: string
+  nombre_completo: string
+  rol: string
+  area: string
+}
+
+export interface ItemVisualizacionPublicacion {
+  clave: string
+  origen_tabla: 'muro' | 'evento'
+  origen_id: number
+  categoria_notificacion: CategoriaNotificacionPc
+  titulo: string
+  texto: string
+  audiencia_tipo: AudienciaPublicacionTipo | string
+  audiencia_dia?: number | null
+  audiencia_area?: string
+  audiencia_personas: string[]
+  creado_por: string
+  fecha: string
+  confirmados: ConfirmacionLecturaUsuario[]
+  pendientes: DestinatarioPendienteLectura[]
+  total_confirmados: number
+  total_destinatarios: number
+  porcentaje_lectura: number
+}
+
+export interface RespuestaVisualizacionPublicaciones {
+  total_publicaciones: number
+  total_confirmaciones_globales: number
+  publicaciones: ItemVisualizacionPublicacion[]
+}
+
+export interface ModuloContenidoBloques {
+  id: number
+  area_id: number
+  nombre_area: string
+  dia_organigrama: number
+  tema: string
+  titulo: string
+  creado_por: string
+  fecha_creacion: string
+  retroalimenta_ia?: boolean
+  material_ia_id?: number | null
+  es_transversal?: boolean
+  areas_aplicacion?: string[]
+  subtema?: string
+  palabras_clave?: string
+  tipo_documento_objetivo?: string
+  bloques: BloqueContenidoInteractivo[]
+}
+
 export interface MaterialEstudio {
   id: number
   area_id: number
@@ -69,6 +274,11 @@ export interface MaterialEstudio {
   tipo_recurso?: TipoRecursoEstudio
   nombre_archivo?: string
   archivo_base64?: string
+  es_transversal?: boolean
+  areas_aplicacion?: string[]
+  subtema?: string
+  palabras_clave?: string
+  tipo_documento_objetivo?: string
   fecha_carga?: string
 }
 
@@ -81,11 +291,17 @@ export interface FuenteChatIa {
   tipo_recurso: TipoRecursoEstudio
 }
 
+export interface MayorConsultaIa {
+  pregunta: string
+  total_consultas: number
+}
+
 export interface RespuestaChatIa {
   respuesta: string
   motor_ia: string
   total_documentos_consultados: number
   fuentes: FuenteChatIa[]
+  mayores_consultas?: MayorConsultaIa[]
 }
 
 export interface AreaCapacitacion {
@@ -213,6 +429,10 @@ export interface ReporteMetricasAprendiz {
   aprendiz_id: number
   cedula: string
   nombre_completo: string
+  tomar_en_cuenta_quiz_diario?: boolean
+  quices_diarios_provisionales?: number
+  aciertos_diarios_provisionales?: number
+  fallos_diarios_provisionales?: number
   puntaje_actual: number
   puntaje_meta: number
   puntaje_faltante_para_aprobar: number
@@ -289,6 +509,8 @@ export interface AnaliticaSeniorCompleta {
   fecha_corte: string
   kpis_estadisticos: {
     total_aprendices: number
+    aprendices_evaluados?: number
+    aprendices_sin_evaluar?: number
     total_respuestas_evaluadas: number
     total_aciertos: number
     total_fallos: number
@@ -377,6 +599,71 @@ export interface AnaliticaSeniorCompleta {
     candidatos_afines: number
     candidatos_aprobados_listos: number
     deficit_cupos: number
+    materiales_ia_subidos: number
+  }>
+  modo_incluir_diarios?: boolean
+  total_respuestas_crudas?: number
+  analisis_graficos?: {
+    curva_12_dias?: {
+      titulo: string
+      resumen_ejecutivo: string
+      dia_critico_nombre: string
+      dia_destacado_nombre: string
+      dias_criticos_count: number
+      diagnostico_pedagogico: string
+      accion_recomendada: string
+    }
+    componentes_eliminatorios?: {
+      titulo: string
+      resumen_ejecutivo: string
+      componente_cuello_botella: string
+      brecha_mas_critica: number
+      diagnostico_cumplimiento: string
+      accion_recomendada: string
+    }
+    dispersion_talento?: {
+      titulo: string
+      resumen_ejecutivo: string
+      distribucion_cuadrantes: string
+      diagnostico_talento: string
+      accion_recomendada: string
+    }
+    distribucion_notas?: {
+      titulo: string
+      resumen_ejecutivo: string
+      diagnostico_forma: string
+    }
+    modalidades_interactivas?: {
+      titulo: string
+      resumen_ejecutivo: string
+      modalidad_mas_efectiva: string
+      diagnostico_operativo: string
+    }
+  }
+  analisis_detallado_por_area?: Array<{
+    area_id: number
+    nombre_area: string
+    descripcion_operacion: string
+    tiene_material_subido: boolean
+    total_materiales: number
+    dias_cubiertos: number[]
+    temas_subidos: Array<{
+      id: number
+      dia_organigrama: number
+      titulo_documento: string
+      tema_especifico: string
+      tipo_recurso: string
+      resumen_contenido: string
+    }>
+    de_que_trata_area: string
+    rendimiento_cohorte: {
+      total_respuestas: number
+      aciertos: number
+      fallos: number
+      precision_porcentaje: number
+      tiempo_promedio_segundos: number
+    }
+    diagnostico_area: string
     materiales_ia_subidos: number
   }>
   conclusiones_grupales: Array<{

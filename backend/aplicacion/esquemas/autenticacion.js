@@ -54,6 +54,10 @@ export function validarPeticionCrearUsuario(cuerpo = {}) {
     rol_creador: rolCreador,
     permisos,
     areas_asignadas: areasAsignadas,
+    tomar_en_cuenta_quiz_diario:
+      cuerpo.tomar_en_cuenta_quiz_diario !== undefined
+        ? Boolean(cuerpo.tomar_en_cuenta_quiz_diario)
+        : rol === RolUsuario.APRENDIZ,
   }
 }
 
@@ -90,6 +94,7 @@ export function formatearRespuestaUsuario(filaUsuario) {
     permisos,
     areas_asignadas: Array.isArray(areasAsignadas) ? areasAsignadas : [],
     area_sugerida_formador: filaUsuario.area_sugerida_formador || '',
+    tomar_en_cuenta_quiz_diario: Boolean(filaUsuario.tomar_en_cuenta_quiz_diario),
     fecha_registro: filaUsuario.fecha_registro,
   }
 }

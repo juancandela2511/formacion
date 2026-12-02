@@ -20,12 +20,14 @@ MAPA DEL ARCHIVO: frontend/src/vistas/VistaInicioSesion.vue
 import { ref } from 'vue'
 import LienzoCubosHero61 from '../componentes/LienzoCubosHero61.vue'
 import LogoContigo from '../componentes/LogoContigo.vue'
+import { usarInstaladorAppPc } from '../estados/instalador_app_pc'
 import { usarSesionUsuario } from '../estados/sesion_usuario'
 import { clienteApi } from '../servicios/cliente_api'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí controlamos los modales de Iniciar Sesión y Registrarse (Aprendices).
 const { guardarSesionUsuario } = usarSesionUsuario()
+const { solicitarInstalacionAppPc } = usarInstaladorAppPc()
 const mostrarModalLogin = ref(false)
 const identificadorAcceso = ref('')
 const claveAcceso = ref('')
@@ -110,6 +112,24 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
           <a class="btn btn-secondary" href="#" @click.prevent="abrirRegistro">Registrarse</a>
         </div>
       </div>
+
+      <!-- Botón inferior de descarga de la App Ultraligera para PC -->
+      <footer class="barra-app-pc">
+        <button
+          type="button"
+          class="btn-app-pc"
+          @click="solicitarInstalacionAppPc"
+        >
+          <svg class="icono-pc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <line x1="8" y1="21" x2="16" y2="21" />
+            <line x1="12" y1="17" x2="12" y2="21" />
+            <path d="M12 7v6m0 0-2.5-2.5M12 13l2.5-2.5" />
+          </svg>
+          <span>Descargar App para PC</span>
+          <span class="etiqueta-liviana">Ultraligera · Windows</span>
+        </button>
+      </footer>
     </section>
   </div>
 
@@ -174,14 +194,14 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700&display=swap');
 .hero-61 { font-family: Inter, system-ui, sans-serif; background: #fbfbfd; color: #0d0d0f; position: relative; isolation: isolate; }
 .hero-61, .hero-61 * { box-sizing: border-box; margin: 0; }
-.hero-61 .hero { position: relative; min-height: 100vh; overflow: hidden; padding: 0 10vw; background: #fbfbfd; }
+.hero-61 .hero { position: relative; min-height: 100vh; overflow: hidden; padding: 0 10vw 34px; background: #fbfbfd; display: flex; flex-direction: column; justify-content: space-between; }
 .hero-61 .hero-grid { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(100deg, transparent 22%, #000 55%); mask-image: linear-gradient(100deg, transparent 22%, #000 55%); }
-.hero-61 .nav, .hero-61 .copy { position: relative; pointer-events: none; }
-.hero-61 .nav a, .hero-61 .copy * { pointer-events: auto; }
+.hero-61 .nav, .hero-61 .copy, .hero-61 .barra-app-pc { position: relative; pointer-events: none; }
+.hero-61 .nav a, .hero-61 .copy *, .hero-61 .barra-app-pc * { pointer-events: auto; }
 .hero-61 .nav { display: flex; align-items: center; justify-content: space-between; padding-top: 44px; }
 .hero-61 .brand { display: inline-flex; align-items: center; transition: transform 0.2s; }
 .hero-61 .brand:hover { transform: scale(1.04); }
-.hero-61 .copy { margin-top: 18vh; max-width: 50vw; }
+.hero-61 .copy { margin-top: 4vh; max-width: 54vw; }
 .hero-61 .copy p { margin-top: 1.1em; max-width: 23em; font-size: clamp(16px, 1.4vw, 21px); color: #282d8c; font-weight: 500; text-shadow: 0 0 10px #fbfbfd; }
 .hero-61 .ctas { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 2em; }
 .hero-61 .btn { font-size: clamp(16px, 0.95vw, 20px); font-weight: 500; padding: 0.85em 1.65em; border-radius: 999px; text-decoration: none; transition: all 0.2s; }
@@ -189,4 +209,13 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
 .hero-61 .btn-primary:hover { background: #1e2270; }
 .hero-61 .btn-secondary { background: rgba(255, 255, 255, 0.92); color: #16161a; border: 1px solid #cbd5e1; }
 .hero-61 .btn-secondary:hover { border-color: #282d8c; color: #282d8c; }
+.hero-61 .barra-app-pc { display: flex; align-items: center; padding-top: 24px; }
+.hero-61 .btn-app-pc { display: inline-flex; align-items: center; gap: 10px; padding: 11px 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.95); border: 1.5px solid #c7d2fe; color: #282d8c; font-size: 14px; font-weight: 700; text-decoration: none; box-shadow: 0 8px 24px -8px rgba(40, 45, 140, 0.22); transition: all 0.2s; }
+.hero-61 .btn-app-pc:hover { background: #282d8c; color: #ffffff; border-color: #282d8c; transform: translateY(-2px); }
+.hero-61 .icono-pc { width: 18px; height: 18px; flex-shrink: 0; }
+.hero-61 .etiqueta-liviana { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #eef2ff; color: #3730a3; }
+.hero-61 .btn-app-pc:hover .etiqueta-liviana { background: rgba(255, 255, 255, 0.2); color: #ffffff; }
+@media (max-width: 768px) {
+  .hero-61 .copy { max-width: 100%; }
+}
 </style>

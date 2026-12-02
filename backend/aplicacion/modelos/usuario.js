@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   permisos_json TEXT NOT NULL DEFAULT '[]',
   areas_asignadas_json TEXT NOT NULL DEFAULT '[]',
   area_sugerida_formador VARCHAR(120) DEFAULT '',
+  tomar_en_cuenta_quiz_diario BOOLEAN NOT NULL DEFAULT FALSE,
   fecha_registro TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -67,6 +68,9 @@ ALTER TABLE usuarios
 
 ALTER TABLE usuarios
   ADD COLUMN IF NOT EXISTS area_sugerida_formador VARCHAR(120) DEFAULT '';
+
+ALTER TABLE usuarios
+  ADD COLUMN IF NOT EXISTS tomar_en_cuenta_quiz_diario BOOLEAN NOT NULL DEFAULT FALSE;
 `
 
 function normalizarUsuario(u) {
@@ -94,6 +98,7 @@ function normalizarUsuario(u) {
     permisos,
     areas_asignadas: areasAsignadas,
     area_sugerida_formador: u.area_sugerida_formador || '',
+    tomar_en_cuenta_quiz_diario: Boolean(u.tomar_en_cuenta_quiz_diario),
   }
 }
 
@@ -141,6 +146,7 @@ export async function insertarNuevoUsuario({
   rol,
   permisos,
   areas_asignadas,
+  tomar_en_cuenta_quiz_diario,
 }) {
   const listaPermisos =
     Array.isArray(permisos) && permisos.length > 0
@@ -149,13 +155,17 @@ export async function insertarNuevoUsuario({
   const permisosJson = JSON.stringify(listaPermisos)
   const listaAreas = Array.isArray(areas_asignadas) ? areas_asignadas : []
   const areasJson = JSON.stringify(listaAreas)
+  const tomarQuizDiario =
+    tomar_en_cuenta_quiz_diario !== undefined
+      ? Boolean(tomar_en_cuenta_quiz_diario)
+      : rol === RolUsuario.APRENDIZ
 
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
-      `INSERT INTO usuarios (identificador_acceso, nombre_completo, clave_acceso, rol, activo, permisos_json, areas_asignadas_json, area_sugerida_formador)
-       VALUES ($1, $2, $3, $4, TRUE, $5, $6, '')
+      `INSERT INTO usuarios (identificador_acceso, nombre_completo, clave_acceso, rol, activo, permisos_json, areas_asignadas_json, area_sugerida_formador, tomar_en_cuenta_quiz_diario)
+       VALUES ($1, $2, $3, $4, TRUE, $5, $6, '', $7)
        RETURNING *`,
-      [identificador_acceso, nombre_completo, clave_acceso, rol, permisosJson, areasJson],
+      [identificador_acceso, nombre_completo, clave_acceso, rol, permisosJson, areasJson, tomarQuizDiario],
     )
     return normalizarUsuario(res.rows[0])
   }
@@ -169,6 +179,7 @@ export async function insertarNuevoUsuario({
     permisos_json: permisosJson,
     areas_asignadas_json: areasJson,
     area_sugerida_formador: '',
+    tomar_en_cuenta_quiz_diario: tomarQuizDiario,
     fecha_registro: new Date().toISOString(),
   }
   estadoConexionBd.memoria.usuarios.push(nuevo)
@@ -177,7 +188,7 @@ export async function insertarNuevoUsuario({
 
 export async function actualizarPermisosYRolUsuario(
   usuarioId,
-  { rol, activo, permisos, areas_asignadas, area_sugerida_formador },
+  { rol, activo, permisos, areas_asignadas, area_sugerida_formador, tomar_en_cuenta_quiz_diario },
 ) {
   const idNum = Number(usuarioId)
   const existente = await buscarUsuarioPorId(idNum)
@@ -193,6 +204,10 @@ export async function actualizarPermisosYRolUsuario(
     area_sugerida_formador !== undefined
       ? String(area_sugerida_formador)
       : existente.area_sugerida_formador || ''
+  const nuevoTomarQuizDiario =
+    tomar_en_cuenta_quiz_diario !== undefined
+      ? Boolean(tomar_en_cuenta_quiz_diario)
+      : Boolean(existente.tomar_en_cuenta_quiz_diario)
 
   const permisosJson = JSON.stringify(nuevosPermisos)
   const areasJson = JSON.stringify(nuevasAreas)
@@ -200,9 +215,9 @@ export async function actualizarPermisosYRolUsuario(
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
       `UPDATE usuarios
-       SET rol = $1, activo = $2, permisos_json = $3, areas_asignadas_json = $4, area_sugerida_formador = $5
-       WHERE id = $6 RETURNING *`,
-      [nuevoRol, nuevoActivo, permisosJson, areasJson, nuevaAreaSugerida, idNum],
+       SET rol = $1, activo = $2, permisos_json = $3, areas_asignadas_json = $4, area_sugerida_formador = $5, tomar_en_cuenta_quiz_diario = $6
+       WHERE id = $7 RETURNING *`,
+      [nuevoRol, nuevoActivo, permisosJson, areasJson, nuevaAreaSugerida, nuevoTomarQuizDiario, idNum],
     )
     return normalizarUsuario(res.rows[0])
   }
@@ -214,6 +229,7 @@ export async function actualizarPermisosYRolUsuario(
   u.permisos_json = permisosJson
   u.areas_asignadas_json = areasJson
   u.area_sugerida_formador = nuevaAreaSugerida
+  u.tomar_en_cuenta_quiz_diario = nuevoTomarQuizDiario
   return normalizarUsuario(u)
 }
 

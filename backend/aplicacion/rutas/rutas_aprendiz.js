@@ -20,7 +20,10 @@ import {
   formatearPreguntaParaFrontend,
   validarPeticionGenerarQuiz,
 } from '../esquemas/quiz.js'
-import { listarAreasConMateriales } from '../modelos/area_material.js'
+import {
+  listarAreasConMateriales,
+  obtenerConfiguracionEvaluaciones,
+} from '../modelos/area_material.js'
 import {
   crearSesionQuiz,
   guardarRespuestaDePregunta,
@@ -75,16 +78,31 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
     )
 
     const diaObjetivo = datos.dia_organigrama || 1
-    const nuevaSesion = await crearSesionQuiz(
-      datos.aprendiz_id,
-      datos.cantidad_preguntas,
-      diaObjetivo,
-      datos.es_evaluacion_final,
-    )
+    const configEval = await obtenerConfiguracionEvaluaciones()
 
-    // Recolectamos todos los materiales disponibles del día solicitado (en todas las áreas)
+    // Determinamos si se debe evaluar un tema específico (tarjeta subida) o todos los temas del día
+    const materialEspecificoId =
+      !datos.es_evaluacion_final
+        ? datos.material_id ||
+          (configEval.modo_quiz_diario === 'tema_especifico' ? configEval.material_diario_id : null)
+        : null
+
+    // Recolectamos los materiales disponibles del día o del tema específico solicitado
     const materialesGlobalesDelDia = []
-    if (!datos.es_evaluacion_final && datos.dia_organigrama) {
+    if (!datos.es_evaluacion_final && materialEspecificoId) {
+      for (const area of areasConMaterial) {
+        for (const m of area.materiales || []) {
+          if (Number(m.id) === Number(materialEspecificoId)) {
+            materialesGlobalesDelDia.push({ area, material: m })
+          }
+        }
+      }
+      if (materialesGlobalesDelDia.length === 0) {
+        return res.status(400).json({
+          detail: 'La tarjeta de tema específico seleccionada no fue encontrada en el material cargado. Selecciona un tema subido válido.',
+        })
+      }
+    } else if (!datos.es_evaluacion_final && datos.dia_organigrama) {
       for (const area of areasConMaterial) {
         for (const m of area.materiales || []) {
           if (Number(m.dia_organigrama || 1) === Number(datos.dia_organigrama)) {
@@ -92,29 +110,37 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
           }
         }
       }
+
+      // REGLA ESTRICTA CONTRA INVENCIÓN: Si no hay material subido para ese día, NO usar materiales de otros días ni inventar
+      if (materialesGlobalesDelDia.length === 0) {
+        return res.status(400).json({
+          detail: `No hay material subido por el Formador para el Día ${datos.dia_organigrama}. La IA no puede inventar preguntas sin información cargada; el Formador debe subir la información en «Contenido & IA».`,
+        })
+      }
     }
+
+    const nuevaSesion = await crearSesionQuiz(
+      datos.aprendiz_id,
+      datos.cantidad_preguntas,
+      diaObjetivo,
+      datos.es_evaluacion_final,
+    )
 
     const preguntasCreadas = []
     for (let indice = 0; indice < datos.cantidad_preguntas; indice += 1) {
-      let areaElegida = elegirAreaPonderada(areasConMaterial, pesosAreas)
+      let areaElegida = null
       let materialElegido = null
 
-      // Si se pidió un día específico del Plan de 12 Días y existe material en ese día, lo usamos prioritariamente
+      // Si es quiz diario, usar EXCLUSIVAMENTE los materiales subidos para ese día exacto
       if (materialesGlobalesDelDia.length > 0) {
         const parDelDia =
           materialesGlobalesDelDia[indice % materialesGlobalesDelDia.length]
         areaElegida = parDelDia.area
         materialElegido = parDelDia.material
       } else {
-        let materialesCandidatos = areaElegida.materiales
-        if (!datos.es_evaluacion_final && datos.dia_organigrama) {
-          const delDia = areaElegida.materiales.filter(
-            (m) => Number(m.dia_organigrama || 1) === Number(datos.dia_organigrama),
-          )
-          if (delDia.length > 0) {
-            materialesCandidatos = delDia
-          }
-        }
+        // En evaluación final oficial, seleccionar ponderadamente entre las áreas con material
+        areaElegida = elegirAreaPonderada(areasConMaterial, pesosAreas)
+        const materialesCandidatos = areaElegida.materiales || []
         materialElegido =
           materialesCandidatos[
             Math.floor(Math.random() * materialesCandidatos.length)

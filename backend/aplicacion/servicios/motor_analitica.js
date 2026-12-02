@@ -88,21 +88,47 @@ function calcularDesviacionEstandar(valores = [], media = 0) {
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES (MOTOR SENIOR DATA ANALYST)]:
 // Aquí procesamos todos los datos grupales e individuales para construir gráficos y conclusiones.
-export async function construirAnaliticaSeniorCompleta() {
-  const [usuarios, areas, todasRespuestas, todasSesiones] = await Promise.all([
+export async function construirAnaliticaSeniorCompleta(opciones = {}) {
+  const [usuarios, areas, todasRespuestasCrudas, todasSesiones] = await Promise.all([
     listarTodosLosUsuarios(),
     listarAreasConMateriales(),
     listarTodasLasRespuestasRespondidas(),
     listarTodasLasSesionesQuiz(),
   ])
 
+  const incluirDiarios = opciones.incluirDiarios !== false
   const aprendices = usuarios.filter((u) => u.rol === RolUsuario.APRENDIZ)
+  const mapaTomarQuizDiario = new Map(
+    aprendices.map((u) => [Number(u.id), Boolean(u.tomar_en_cuenta_quiz_diario)]),
+  )
+
+  // Por defecto el Dashboard muestra todos los quices (diarios + evaluación final) para que
+  // las métricas sean visibles desde el primer día; si se filtra a "Solo Eval. Final",
+  // se restringe a Evaluación Final o a quienes tengan activo `tomar_en_cuenta_quiz_diario`.
+  const todasRespuestas = incluirDiarios
+    ? todasRespuestasCrudas
+    : todasRespuestasCrudas.filter(
+        (r) =>
+          Boolean(r.es_evaluacion_final) ||
+          Boolean(mapaTomarQuizDiario.get(Number(r.aprendiz_id))),
+      )
+
   const reportesIndividuales = []
   for (const ap of aprendices) {
-    reportesIndividuales.push(await construirReporteMetricasAprendiz(ap))
+    reportesIndividuales.push(
+      await construirReporteMetricasAprendiz(ap, {
+        incluirDiarios: incluirDiarios ? true : undefined,
+      }),
+    )
   }
 
   const totalAprendices = reportesIndividuales.length
+  const reportesEvaluados = reportesIndividuales.filter(
+    (r) => Number(r.total_preguntas_respondidas || 0) > 0,
+  )
+  const totalAprendicesEvaluados = reportesEvaluados.length
+  const totalAprendicesSinEvaluar = Math.max(0, totalAprendices - totalAprendicesEvaluados)
+
   const totalRespuestas = todasRespuestas.length
   const totalAciertos = todasRespuestas.filter((r) => r.es_correcta).length
   const totalFallos = totalRespuestas - totalAciertos
@@ -111,8 +137,9 @@ export async function construirAnaliticaSeniorCompleta() {
       ? Number(((totalAciertos / totalRespuestas) * 100).toFixed(1))
       : 0
 
-  // 1. ESTADÍSTICA DESCRIPTIVA SOBRE LA NOTA GLOBAL ELIMINATORIA (0-100)
-  const notasGlobales = reportesIndividuales
+  // 1. ESTADÍSTICA DESCRIPTIVA REALISTA (SOLO SOBRE APRENDICES CON EVALUACIONES REALES)
+  // No incluimos ceros artificiales de aprendices que aún no presentan ningún quiz.
+  const notasGlobales = reportesEvaluados
     .map((r) => Number(r.evaluacion_eliminatoria?.nota_global_ponderada || 0))
     .sort((a, b) => a - b)
 
@@ -125,7 +152,7 @@ export async function construirAnaliticaSeniorCompleta() {
     mediaNotaGlobal,
   )
 
-  // Histograma de distribución de notas del grupo
+  // Histograma de distribución de notas del grupo (solo personas realmente evaluadas)
   const distribucionNotas = [
     {
       rango: '0 - 59% (Crítico)',
@@ -150,8 +177,8 @@ export async function construirAnaliticaSeniorCompleta() {
   ].map((b) => ({
     ...b,
     porcentaje_grupo:
-      totalAprendices > 0
-        ? Number(((b.cantidad / totalAprendices) * 100).toFixed(1))
+      totalAprendicesEvaluados > 0
+        ? Number(((b.cantidad / totalAprendicesEvaluados) * 100).toFixed(1))
         : 0,
   }))
 
@@ -213,17 +240,17 @@ export async function construirAnaliticaSeniorCompleta() {
   // 3. EVALUACIÓN TEÓRICO-PRÁCTICA ELIMINATORIA (PROMEDIO GRUPAL VS. MÍNIMO EXIGIDO)
   const rendimientoComponentesEliminatorios = MATRIZ_EVALUACION_ELIMINATORIA.map(
     (comp) => {
-      const notasGrupoComp = reportesIndividuales.map((r) => {
-        const encontrado = r.evaluacion_eliminatoria?.componentes?.find(
-          (c) => c.codigo === comp.codigo,
-        )
-        return Number(encontrado?.nota_obtenida || 0)
-      })
       const aprendicesEvaluadosComp = reportesIndividuales.filter((r) => {
         const encontrado = r.evaluacion_eliminatoria?.componentes?.find(
           (c) => c.codigo === comp.codigo,
         )
         return Number(encontrado?.preguntas_evaluadas || 0) > 0
+      })
+      const notasGrupoComp = aprendicesEvaluadosComp.map((r) => {
+        const encontrado = r.evaluacion_eliminatoria?.componentes?.find(
+          (c) => c.codigo === comp.codigo,
+        )
+        return Number(encontrado?.nota_obtenida || 0)
       })
       const aprobadosComp = aprendicesEvaluadosComp.filter((r) => {
         const encontrado = r.evaluacion_eliminatoria?.componentes?.find(
@@ -232,10 +259,10 @@ export async function construirAnaliticaSeniorCompleta() {
         return Boolean(encontrado?.aprobado_componente)
       }).length
 
-      const promedioGrupo = calcularPromedio(notasGrupoComp)
-      const brechaContraMinimo = Number(
-        (promedioGrupo - comp.nota_minima_exigida).toFixed(1),
-      )
+      const promedioGrupo = aprendicesEvaluadosComp.length > 0 ? calcularPromedio(notasGrupoComp) : 0
+      const brechaContraMinimo = aprendicesEvaluadosComp.length > 0
+        ? Number((promedioGrupo - comp.nota_minima_exigida).toFixed(1))
+        : 0
 
       return {
         codigo: comp.codigo,
@@ -492,6 +519,87 @@ export async function construirAnaliticaSeniorCompleta() {
     }
   })
 
+  // 7.5. ANÁLISIS DETALLADO DE CADA ÁREA BASADO EN LA INFORMACIÓN SUBIDA (CERO INVENCIÓN)
+  const todosMaterialesConOrigen = areas.flatMap((a) =>
+    (Array.isArray(a.materiales) ? a.materiales : []).map((m) => ({
+      ...m,
+      area_origen_id: a.id,
+      area_origen_nombre: a.nombre_area,
+    })),
+  )
+
+  const analisisDetalladoPorArea = areas.map((area) => {
+    const materialesArea = todosMaterialesConOrigen.filter((m) => {
+      if (Number(m.area_origen_id) === Number(area.id)) return true
+      if (m.es_transversal) return true
+      if (Array.isArray(m.areas_aplicacion)) {
+        return m.areas_aplicacion.some(
+          (nom) => String(nom).toLowerCase() === String(area.nombre_area).toLowerCase(),
+        )
+      }
+      return false
+    })
+    const tieneMaterial = materialesArea.length > 0
+    const respArea = todasRespuestas.filter((r) => Number(r.area_id) === Number(area.id))
+    const totalRespuestasArea = respArea.length
+    const aciertosArea = respArea.filter((r) => r.es_correcta).length
+    const fallosArea = totalRespuestasArea - aciertosArea
+    const precisionArea = totalRespuestasArea > 0 ? Number(((aciertosArea / totalRespuestasArea) * 100).toFixed(1)) : 0
+
+    // Extraer temas reales estrictamente de los materiales subidos
+    const temasSubidos = materialesArea.map((m) => ({
+      id: m.id,
+      dia_organigrama: Number(m.dia_organigrama || 1),
+      titulo_documento: m.titulo_documento,
+      tema_especifico: m.tema_especifico,
+      tipo_recurso: m.tipo_recurso || 'texto',
+      resumen_contenido: String(m.contenido_texto || '').slice(0, 160).trim(),
+    }))
+
+    const diasCubiertos = Array.from(new Set(materialesArea.map((m) => Number(m.dia_organigrama || 1)))).sort((a, b) => a - b)
+
+    // De qué trata el área según los documentos cargados (cero invención)
+    let deQueTrataArea = ''
+    if (tieneMaterial) {
+      const listaTemas = temasSubidos.map((t) => `«${t.tema_especifico}» (Día ${t.dia_organigrama}: ${t.titulo_documento})`).join(', ')
+      deQueTrataArea = `Información oficial cargada por el Formador (${materialesArea.length} documento(s)): Cubre los procedimientos de ${listaTemas}.`
+    } else {
+      deQueTrataArea = 'Sin material cargado por el Formador. La IA no conoce el contenido de esta área hasta que se suban documentos en «Contenido & IA».'
+    }
+
+    // Diagnóstico operativo del área
+    let diagnosticoArea = ''
+    if (!tieneMaterial) {
+      diagnosticoArea = 'Pendiente que el Formador cargue la documentación de esta área para habilitar sus evaluaciones e interpretaciones.'
+    } else if (totalRespuestasArea === 0) {
+      diagnosticoArea = `Material cargado y disponible (${materialesArea.length} documento(s) en Días ${diasCubiertos.join(', ')}). Aún no se registran evaluaciones respondidas por practicantes en esta área.`
+    } else if (precisionArea >= 85) {
+      diagnosticoArea = `Dominio sólido de la cohorte (${precisionArea}% de precisión en ${totalRespuestasArea} reactivos). El grupo asimila correctamente los procedimientos subidos.`
+    } else {
+      diagnosticoArea = `Requiere refuerzo pedagógico: ${precisionArea}% de precisión (${fallosArea} fallo(s) de ${totalRespuestasArea}). El Formador debe repasar los temas de los documentos subidos.`
+    }
+
+    return {
+      area_id: area.id,
+      nombre_area: area.nombre_area,
+      descripcion_operacion: area.descripcion || `Operación ${area.nombre_area}`,
+      tiene_material_subido: tieneMaterial,
+      total_materiales: materialesArea.length,
+      dias_cubiertos: diasCubiertos,
+      temas_subidos: temasSubidos,
+      de_que_trata_area: deQueTrataArea,
+      rendimiento_cohorte: {
+        total_respuestas: totalRespuestasArea,
+        aciertos: aciertosArea,
+        fallos: fallosArea,
+        precision_porcentaje: precisionArea,
+        tiempo_promedio_segundos: calcularPromedio(respArea.map((r) => Number(r.tiempo_segundos || 0))),
+      },
+      diagnostico_area: diagnosticoArea,
+      materiales_ia_subidos: materialesArea.length,
+    }
+  })
+
   // 8. CONCLUSIONES EJECUTIVAS GRUPALES (SENIOR DATA INSIGHTS)
   const conclusionesGrupales = []
 
@@ -500,13 +608,13 @@ export async function construirAnaliticaSeniorCompleta() {
       tipo: 'info',
       titulo: 'Cohorte en Fase Inicial de Captura de Datos',
       detalle:
-        'Aún no se registran respuestas en los quices del Plan de 12 Días. A medida que los practicantes respondan los quices diarios y la evaluación final, se poblarán automáticamente las curvas de precisión, cuartiles y detección de falencias masivas.',
+        'Aún no se registran respuestas reales en los quices del Plan de 12 Días. No se muestran promedios simulados ni datos de prueba: las estadísticas aparecerán en cuanto cada practicante presente su primera evaluación.',
     })
   } else {
     conclusionesGrupales.push({
       tipo: mediaNotaGlobal >= NOTA_MINIMA_GLOBAL ? 'exito' : 'alerta',
-      titulo: `Rendimiento Global de la Cohorte: Media ${mediaNotaGlobal}/100 · Mediana ${medianaNotaGlobal}/100 (σ = ${desviacionNotaGlobal})`,
-      detalle: `Sobre ${totalRespuestas} reactivos evaluados en ${totalAprendices} practicante(s), la tasa de acierto grupal es del ${tasaAciertoGlobal}% (${totalAciertos} bien vs. ${totalFallos} mal). El rango intercuartílico se ubica entre P25=${p25NotaGlobal}% y P75=${p75NotaGlobal}%.`,
+      titulo: `Rendimiento Real de Evaluados: Media ${mediaNotaGlobal}/100 · Mediana ${medianaNotaGlobal}/100 (σ = ${desviacionNotaGlobal})`,
+      detalle: `Calculado únicamente sobre ${totalAprendicesEvaluados} de ${totalAprendices} practicante(s) con respuestas reales (${totalRespuestas} reactivos: ${totalAciertos} bien / ${totalFallos} mal · ${tasaAciertoGlobal}% acierto). ${totalAprendicesSinEvaluar > 0 ? `${totalAprendicesSinEvaluar} practicante(s) pendiente(s) por presentar pruebas no distorsionan el promedio.` : 'Toda la cohorte cuenta con medición real.'}`,
     })
   }
 
@@ -546,10 +654,137 @@ export async function construirAnaliticaSeniorCompleta() {
     })
   }
 
+  // 9. ANÁLISIS EXCLUSIVO Y PROFUNDO POR CADA GRÁFICO (SENIOR DATA ANALYST INSIGHTS)
+  const diasConDatos = rendimientoPor12Dias.filter((d) => d.total_respuestas > 0)
+  const diaMayorDificultad = diasConDatos.length > 0
+    ? [...diasConDatos].sort((a, b) => a.precision_porcentaje - b.precision_porcentaje)[0]
+    : null
+  const diaMayorDominio = diasConDatos.length > 0
+    ? [...diasConDatos].sort((a, b) => b.precision_porcentaje - a.precision_porcentaje)[0]
+    : null
+  const diasCriticos = rendimientoPor12Dias.filter(
+    (d) => d.es_punto_critico_formador || (d.total_respuestas > 0 && d.precision_porcentaje < 85),
+  )
+
+  const componentesEvaluados = rendimientoComponentesEliminatorios.filter(
+    (c) => c.personas_evaluadas > 0,
+  )
+  const compCritico = componentesEvaluados.length > 0
+    ? [...componentesEvaluados].sort((a, b) => a.brecha_vs_minimo - b.brecha_vs_minimo)[0]
+    : null
+  const compDestacado = componentesEvaluados.length > 0
+    ? [...componentesEvaluados].sort((a, b) => b.nota_promedio_grupo - a.nota_promedio_grupo)[0]
+    : null
+
+  const totalConRespuestas = conclusionesIndividuales.filter((c) => c.total_respuestas > 0)
+  const totalConRespuestasCount = totalConRespuestas.length
+  const topTalentCount = conclusionesIndividuales.filter((c) => c.cuadrante_talento.includes('Top Talent')).length
+  const reflexivosCount = conclusionesIndividuales.filter((c) => c.cuadrante_talento.includes('Reflexivo')).length
+  const impulsivosCount = conclusionesIndividuales.filter((c) => c.cuadrante_talento.includes('Impulsivo')).length
+  const riesgoCount = conclusionesIndividuales.filter((c) => c.cuadrante_talento.includes('Riesgo')).length
+
+  const modalidadesConDatos = rendimientoPorModalidad.filter((m) => m.total_respuestas > 0)
+  const modalidadMasEfectiva = modalidadesConDatos.length > 0
+    ? [...modalidadesConDatos].sort((a, b) => b.precision_porcentaje - a.precision_porcentaje)[0]
+    : null
+  const modalidadMasDificil = modalidadesConDatos.length > 0
+    ? [...modalidadesConDatos].sort((a, b) => a.precision_porcentaje - b.precision_porcentaje)[0]
+    : null
+
+  const analisisGraficos = {
+    curva_12_dias: {
+      titulo: 'Análisis de la Curva de Rendimiento por Días',
+      resumen_ejecutivo: totalRespuestas > 0 && diaMayorDominio && diaMayorDificultad
+        ? `Mayor dominio real en el Día ${diaMayorDominio.dia} (${diaMayorDominio.modulo}: ${diaMayorDominio.precision_porcentaje}% de acierto). Mayor dificultad en el Día ${diaMayorDificultad.dia} (${diaMayorDificultad.modulo}: ${diaMayorDificultad.tasa_fallo_porcentaje}% de error).`
+        : 'Sin evaluaciones respondidas todavía. Los resultados reales por día aparecerán a medida que los practicantes presenten sus quices.',
+      dia_critico_nombre: diaMayorDificultad ? `Día ${diaMayorDificultad.dia}: ${diaMayorDificultad.modulo}` : 'Sin datos aún',
+      dia_destacado_nombre: diaMayorDominio ? `Día ${diaMayorDominio.dia}: ${diaMayorDominio.modulo}` : 'Sin datos aún',
+      dias_criticos_count: diasCriticos.length,
+      diagnostico_pedagogico: diasCriticos.length > 0
+        ? `Se registran ${diasCriticos.length} día(s) por debajo del estándar eliminatorio del 85% (${diasCriticos.map((d) => `Día ${d.dia}`).join(', ')}). Se requiere refuerzo guiado con casos del material subido.`
+        : totalRespuestas > 0
+          ? 'Los días evaluados hasta el momento superan el umbral eliminatorio del 85%.'
+          : 'Sin respuestas registradas todavía para diagnosticar la curva de aprendizaje.',
+      accion_recomendada: diaMayorDificultad && diaMayorDificultad.precision_porcentaje < 85
+        ? `Re-explicar el procedimiento del Día ${diaMayorDificultad.dia} (${diaMayorDificultad.modulo}) usando ejemplos reales del material subido.`
+        : totalRespuestas > 0
+          ? 'Mantener el seguimiento diario sobre los módulos restantes.'
+          : 'Sube material específico por área y habilita los quices diarios para iniciar la medición real.',
+    },
+    componentes_eliminatorios: {
+      titulo: 'Análisis de la Matriz de Evaluación Eliminatoria',
+      resumen_ejecutivo: compCritico && compDestacado
+        ? `Componente con mayor brecha real: «${compCritico.componente}» (${compCritico.nota_promedio_grupo}% vs. mín. ${compCritico.nota_minima_exigida}%). Mejor desempeño en «${compDestacado.componente}» (${compDestacado.nota_promedio_grupo}%).`
+        : 'Sin evaluaciones registradas en los 4 componentes eliminatorios todavía.',
+      componente_cuello_botella: compCritico ? compCritico.componente : 'Sin datos aún',
+      brecha_mas_critica: compCritico ? compCritico.brecha_vs_minimo : 0,
+      diagnostico_cumplimiento: compCritico && compCritico.brecha_vs_minimo < 0
+        ? `El promedio real del grupo está ${Math.abs(compCritico.brecha_vs_minimo)}% por debajo del mínimo en «${compCritico.componente}».`
+        : compCritico
+          ? 'Los componentes con evaluaciones registradas cumplen actualmente con el estándar mínimo.'
+          : 'Aún no hay evaluaciones respondidas para comparar contra los mínimos eliminatorios.',
+      accion_recomendada: compCritico && compCritico.brecha_vs_minimo < 0
+        ? `Reforzar la práctica en los Días ${compCritico.dias_asociados.join(', ')} vinculados a «${compCritico.componente}».`
+        : 'Esperar nuevas respuestas reales o completar evaluaciones en los 4 componentes.',
+    },
+    dispersion_talento: {
+      titulo: 'Análisis de la Matriz de Dispersión (Velocidad vs. Precisión)',
+      resumen_ejecutivo: totalConRespuestasCount > 0
+        ? `Sobre ${totalConRespuestasCount} persona(s) evaluada(s): ${Math.round((topTalentCount / totalConRespuestasCount) * 100)}% Top Talent, ${Math.round((reflexivosCount / totalConRespuestasCount) * 100)}% Reflexivos, ${Math.round((impulsivosCount / totalConRespuestasCount) * 100)}% Impulsivos y ${Math.round((riesgoCount / totalConRespuestasCount) * 100)}% en Riesgo Operativo.`
+        : 'Sin personas evaluadas todavía para ubicar en los cuadrantes de Velocidad vs. Precisión.',
+      distribucion_cuadrantes: totalConRespuestasCount > 0
+        ? `${topTalentCount} Top Talent · ${reflexivosCount} Reflexivos · ${impulsivosCount} Impulsivos · ${riesgoCount} Riesgo`
+        : '0 personas evaluadas',
+      diagnostico_talento: totalConRespuestasCount === 0
+        ? 'A medida que cada practicante responda quices reales, su punto se ubicará automáticamente según su tiempo promedio y precisión.'
+        : impulsivosCount > 0
+          ? `${impulsivosCount} persona(s) responden en menos de 12s con errores evitables; requieren revisión antes de confirmar.`
+          : riesgoCount > 0
+            ? `${riesgoCount} persona(s) presentan precisión por debajo del 85% con tiempos altos; priorizar acompañamiento individual.`
+            : reflexivosCount > 0
+              ? 'Alta precisión técnica en los evaluados; se puede entrenar mayor agilidad operativa.'
+              : 'Los evaluados muestran equilibrio óptimo entre velocidad y precisión.',
+      accion_recomendada: totalConRespuestasCount === 0
+        ? 'Aplicar el primer quiz diario para comenzar a medir a cada persona individualmente.'
+        : impulsivosCount > 0
+          ? 'Indicar a los perfiles impulsivos verificar el procedimiento completo antes de seleccionar respuesta.'
+          : riesgoCount > 0
+            ? 'Programar refuerzo uno a uno en el Día 11 con las personas en Riesgo Operativo.'
+            : 'Mantener el ritmo y reforzar agilidad en simulaciones prácticas.',
+    },
+    distribucion_notas: {
+      titulo: 'Análisis Estadístico de Distribución de Notas',
+      resumen_ejecutivo: totalAprendicesEvaluados > 0
+        ? `Basado en ${totalAprendicesEvaluados} persona(s) evaluada(s): media ${mediaNotaGlobal}/100, mediana ${medianaNotaGlobal}/100 y desviación estándar σ = ±${desviacionNotaGlobal} (P25=${p25NotaGlobal}% · P75=${p75NotaGlobal}%).`
+        : 'Aún no hay personas con evaluaciones registradas para calcular la distribución de notas.',
+      diagnostico_forma: totalAprendicesEvaluados === 0
+        ? 'No se incluyen ceros de personas sin evaluar para mantener métricas 100% realistas.'
+        : totalAprendicesEvaluados === 1
+          ? 'Solo 1 persona evaluada hasta el momento; la dispersión se estabilizará conforme se evalúen más integrantes.'
+          : desviacionNotaGlobal > 15
+            ? 'Alta dispersión real entre los evaluados: existen brechas marcadas que requieren nivelación focalizada.'
+            : 'Ritmo de asimilación homogéneo entre las personas evaluadas.',
+    },
+    modalidades_interactivas: {
+      titulo: 'Análisis de Desempeño por Formato Interactivo',
+      resumen_ejecutivo: modalidadMasEfectiva && modalidadMasDificil
+        ? `Mayor precisión real en «${modalidadMasEfectiva.titulo}» (${modalidadMasEfectiva.precision_porcentaje}%). Mayor complejidad en «${modalidadMasDificil.titulo}» (${modalidadMasDificil.precision_porcentaje}%).`
+        : 'Sin respuestas registradas en los formatos interactivos todavía.',
+      modalidad_mas_efectiva: modalidadMasEfectiva ? modalidadMasEfectiva.titulo : 'Sin datos aún',
+      diagnostico_operativo: totalRespuestas > 0
+        ? 'Compara el desempeño real entre redacción bajo SLA, secuenciación de flujos y casos tácticos.'
+        : 'Las métricas por formato se activarán con las primeras respuestas reales.',
+    },
+  }
+
   return {
     fecha_corte: new Date().toISOString(),
+    modo_incluir_diarios: incluirDiarios,
+    total_respuestas_crudas: todasRespuestasCrudas.length,
     kpis_estadisticos: {
       total_aprendices: totalAprendices,
+      aprendices_evaluados: totalAprendicesEvaluados,
+      aprendices_sin_evaluar: totalAprendicesSinEvaluar,
       total_respuestas_evaluadas: totalRespuestas,
       total_aciertos: totalAciertos,
       total_fallos: totalFallos,
@@ -571,6 +806,8 @@ export async function construirAnaliticaSeniorCompleta() {
     brecha_oferta_demanda_areas: brechaOfertaDemandaAreas,
     conclusiones_grupales: conclusionesGrupales,
     conclusiones_individuales: conclusionesIndividuales,
+    analisis_graficos: analisisGraficos,
+    analisis_detallado_por_area: analisisDetalladoPorArea,
   }
 }
 
