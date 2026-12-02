@@ -261,6 +261,13 @@ Aquí pintamos la barra fija con logo a la izquierda, dock desplegable de iconos
       <!-- Esquina Superior Derecha: Insignia de Rol, Logo de Usuario con Nombre Debajo (sin correo) y Botón Cerrar Sesión -->
       <div v-if="usuarioActual" class="ml-auto flex shrink-0 items-center gap-3.5">
         <span
+          title="Versión del software"
+          class="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600"
+        >
+          1.0
+        </span>
+
+        <span
           class="rounded-full border px-3 py-1 text-xs font-semibold tracking-wide"
           :class="datosInsignia.color"
         >
