@@ -28,6 +28,7 @@ import {
   editarNombreAreaCapacitacion,
   eliminarMaterialEstudioPorId,
   eliminarModuloContenidoBloquesPorId,
+  eliminarNotificacionPorClave,
   eliminarPublicacionMuroPorId,
   eliminarPublicacionVideoPorId,
   eliminarSolicitudPersonal,
@@ -1197,6 +1198,19 @@ enrutadorCoordinador.post('/notificaciones/:clave/confirmar-lectura', async (req
     })
 
     return res.status(201).json({ confirmado: true, confirmacion })
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
+enrutadorCoordinador.delete('/notificaciones/:clave', async (req, res) => {
+  try {
+    const clave = String(req.params.clave || '').trim()
+    const ok = await eliminarNotificacionPorClave(clave)
+    if (!ok) {
+      return res.status(404).json({ detail: 'La notificación no existe o ya fue eliminada.' })
+    }
+    return res.json({ eliminado: true, clave })
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }

@@ -332,6 +332,42 @@ export async function actualizarDatosCompletosUsuario(
   return normalizarUsuario(u)
 }
 
+export async function eliminarUsuarioPorId(usuarioId) {
+  const idNum = Number(usuarioId)
+  if (!idNum) return false
+
+  if (estadoConexionBd.usandoPostgres) {
+    // Limpiar referencias secundarias sin fallar si alguna tabla no tiene FK/cascada
+    const limpiezas = [
+      'DELETE FROM confirmaciones_lectura_publicacion WHERE usuario_id = $1',
+      'DELETE FROM observaciones_formador WHERE aprendiz_id = $1',
+      'DELETE FROM respuestas_quiz WHERE sesion_id IN (SELECT id FROM sesiones_quiz WHERE aprendiz_id = $1)',
+      'DELETE FROM sesiones_quiz WHERE aprendiz_id = $1',
+    ]
+    for (const sql of limpiezas) {
+      try {
+        await ejecutarConsulta(sql, [idNum])
+      } catch {
+        // Ignorar si la tabla aún no existe o usa otro esquema
+      }
+    }
+    const res = await ejecutarConsulta('DELETE FROM usuarios WHERE id = $1 RETURNING id', [idNum])
+    return res.rowCount > 0
+  }
+
+  const lista = estadoConexionBd.memoria.usuarios || []
+  const idx = lista.findIndex((item) => Number(item.id) === idNum)
+  if (idx === -1) return false
+  lista.splice(idx, 1)
+  if (Array.isArray(estadoConexionBd.memoria.confirmaciones_lectura_publicacion)) {
+    estadoConexionBd.memoria.confirmaciones_lectura_publicacion =
+      estadoConexionBd.memoria.confirmaciones_lectura_publicacion.filter(
+        (c) => Number(c.usuario_id) !== idNum,
+      )
+  }
+  return true
+}
+
 export default {
   RolUsuario,
   PERMISOS_POR_DEFECTO,
@@ -341,4 +377,5 @@ export default {
   listarTodosLosUsuarios,
   insertarNuevoUsuario,
   actualizarPermisosYRolUsuario,
+  eliminarUsuarioPorId,
 }

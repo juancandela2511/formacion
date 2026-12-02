@@ -36,7 +36,45 @@ const publicaciones = ref<ItemVisualizacionPublicacion[]>([])
 const totalConfirmacionesGlobales = ref(0)
 const filtroCategoria = ref<'todas' | CategoriaNotificacionPc>('todas')
 const busquedaTexto = ref('')
-const expandidas = ref<Record<string, boolean>>({})
+const eliminandoClave = ref<string | null>(null)
+const claveEstadisticaAbierta = ref<string | null>(null)
+
+const itemEstadistica = computed<ItemVisualizacionPublicacion | null>(() => {
+  if (!claveEstadisticaAbierta.value) return null
+  return publicaciones.value.find((p) => p.clave === claveEstadisticaAbierta.value) || null
+})
+
+function abrirModalEstadistica(item: ItemVisualizacionPublicacion): void {
+  claveEstadisticaAbierta.value = item.clave
+}
+
+function cerrarModalEstadistica(): void {
+  claveEstadisticaAbierta.value = null
+}
+
+async function eliminarNotificacion(item: ItemVisualizacionPublicacion): Promise<void> {
+  const confirmado = window.confirm(
+    `¿Seguro que deseas eliminar la notificación "${item.titulo}"? También se borrará su historial de lectura.`,
+  )
+  if (!confirmado) return
+
+  mensajeError.value = ''
+  mensajeExito.value = ''
+  eliminandoClave.value = item.clave
+  try {
+    await clienteApi.eliminarNotificacion(item.clave)
+    if (claveEstadisticaAbierta.value === item.clave) {
+      claveEstadisticaAbierta.value = null
+    }
+    publicaciones.value = publicaciones.value.filter((p) => p.clave !== item.clave)
+    mensajeExito.value = `Notificación "${item.titulo}" eliminada correctamente.`
+    await cargarVisualizaciones(true)
+  } catch (e) {
+    mensajeError.value = e instanceof Error ? e.message : 'No se pudo eliminar la notificación.'
+  } finally {
+    eliminandoClave.value = null
+  }
+}
 
 // Emisor rápido de alerta / publicación a la App de PC
 const mostrarEmisorRapido = ref(false)
@@ -57,13 +95,6 @@ async function cargarVisualizaciones(silencioso = false): Promise<void> {
     const res = await clienteApi.obtenerVisualizacionPublicaciones()
     publicaciones.value = Array.isArray(res.publicaciones) ? res.publicaciones : []
     totalConfirmacionesGlobales.value = Number(res.total_confirmaciones_globales || 0)
-
-    // Expandir automáticamente las 2 más recientes la primera vez
-    if (Object.keys(expandidas.value).length === 0 && publicaciones.value.length > 0) {
-      for (let i = 0; i < Math.min(2, publicaciones.value.length); i++) {
-        expandidas.value[publicaciones.value[i].clave] = true
-      }
-    }
   } catch (e) {
     if (!silencioso) {
       mensajeError.value =
@@ -102,10 +133,6 @@ async function dispararAlertaEscritorio(): Promise<void> {
   } finally {
     enviandoAlerta.value = false
   }
-}
-
-function alternarDetalle(clave: string): void {
-  expandidas.value[clave] = !expandidas.value[clave]
 }
 
 const publicacionesFiltradas = computed<ItemVisualizacionPublicacion[]>(() => {
@@ -456,7 +483,9 @@ onBeforeUnmount(() => {
       <article
         v-for="item in publicacionesFiltradas"
         :key="item.clave"
-        class="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm"
+        @dblclick="abrirModalEstadistica(item)"
+        title="Doble clic para ver estadística de lectura"
+        class="cursor-pointer rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm transition hover:border-indigo-300 hover:shadow-md"
       >
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0 flex-1 space-y-1.5">
@@ -472,6 +501,9 @@ onBeforeUnmount(() => {
               </span>
               <span v-if="item.audiencia_area" class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-700">
                 Área: {{ item.audiencia_area }}
+              </span>
+              <span class="text-[10px] font-semibold text-indigo-500">
+                · Doble clic para ver estadística
               </span>
             </div>
 
@@ -498,10 +530,26 @@ onBeforeUnmount(() => {
               </span>
               <button
                 type="button"
-                @click="alternarDetalle(item.clave)"
+                @click.stop="abrirModalEstadistica(item)"
                 class="rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-extrabold text-[#26287A] hover:bg-indigo-50"
               >
-                {{ expandidas[item.clave] ? 'Ocultar personas' : 'Ver quiénes vieron' }}
+                Estadística
+              </button>
+              <button
+                type="button"
+                :disabled="eliminandoClave === item.clave"
+                @click.stop="eliminarNotificacion(item)"
+                title="Eliminar notificación"
+                class="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-extrabold text-rose-700 transition hover:bg-rose-600 hover:text-white disabled:opacity-50"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+                <span>{{ eliminandoClave === item.clave ? 'Borrando...' : 'Eliminar' }}</span>
               </button>
             </div>
 
@@ -514,87 +562,148 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+      </article>
+    </div>
 
-        <!-- Desglose de Personas Confirmadas vs Pendientes -->
-        <div v-if="expandidas[item.clave]" class="mt-5 grid gap-4 border-t border-slate-100 pt-5 lg:grid-cols-2">
-          <!-- Columna 1: Ya confirmaron leído -->
-          <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4">
-            <div class="mb-3 flex items-center justify-between">
-              <span class="inline-flex items-center gap-1.5 text-xs font-black text-emerald-900">
-                <svg class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-                Ya vieron y confirmaron ({{ item.confirmados.length }})
-              </span>
-            </div>
-
-            <p v-if="item.confirmados.length === 0" class="text-xs font-semibold text-slate-500">
-              Ningún usuario ha pulsado «Confirmar Leído» todavía.
+    <!-- Modal de Estadística al dar Doble Clic en una Notificación -->
+    <div
+      v-if="itemEstadistica"
+      @click.self="cerrarModalEstadistica"
+      class="fixed inset-0 z-[9998] flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+    >
+      <div class="w-full max-w-2xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-2xl">
+        <!-- Cabecera -->
+        <div class="flex items-start justify-between gap-4 bg-[#26287A] px-6 py-5 text-white">
+          <div class="min-w-0 space-y-1">
+            <span class="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-sky-200">
+              {{ obtenerMetaCategoria(itemEstadistica.categoria_notificacion).etiqueta }}
+            </span>
+            <h3 class="truncate text-lg font-black leading-snug">
+              {{ itemEstadistica.titulo }}
+            </h3>
+            <p class="text-[11px] text-white/75">
+              {{ formatearFechaHora(itemEstadistica.fecha) }}
             </p>
+          </div>
+          <button
+            type="button"
+            @click="cerrarModalEstadistica"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-sm font-black text-white hover:bg-white/25"
+          >
+            ✕
+          </button>
+        </div>
 
-            <div v-else class="max-h-56 space-y-2 overflow-y-auto pr-1">
-              <div
-                v-for="conf in item.confirmados"
-                :key="conf.id"
-                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200/70 bg-white px-3.5 py-2 text-xs shadow-2xs"
-              >
-                <div>
-                  <p class="font-black text-slate-900">{{ conf.nombre_completo }}</p>
-                  <p class="text-[10px] font-semibold uppercase text-slate-500">{{ conf.rol }}</p>
-                </div>
-                <div class="flex items-center gap-2">
-                  <span
-                    class="rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase"
-                    :class="
-                      conf.origen_confirmacion === 'app_pc'
-                        ? 'bg-[#26287A] text-white'
-                        : 'bg-slate-200 text-slate-700'
-                    "
-                  >
-                    {{ conf.origen_confirmacion === 'app_pc' ? 'App PC' : 'Web' }}
-                  </span>
-                  <span class="font-mono text-[11px] font-bold text-emerald-800">
-                    {{ formatearFechaHora(conf.fecha_confirmacion) }}
-                  </span>
-                </div>
+        <div class="space-y-5 p-6">
+          <!-- Resumen de Porcentaje -->
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div class="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p class="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                  Porcentaje de Visualización
+                </p>
+                <p class="mt-0.5 text-3xl font-black text-[#26287A]">
+                  {{ itemEstadistica.porcentaje_lectura }}%
+                </p>
               </div>
+              <div class="flex items-center gap-2 text-xs font-black">
+                <span class="rounded-full bg-emerald-100 px-3 py-1 text-emerald-800">
+                  Vieron: {{ itemEstadistica.confirmados.length }}
+                </span>
+                <span class="rounded-full bg-amber-100 px-3 py-1 text-amber-900">
+                  Faltan: {{ itemEstadistica.pendientes.length }}
+                </span>
+              </div>
+            </div>
+            <div class="mt-3 h-3 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                class="h-full rounded-full transition-all duration-300"
+                :class="obtenerMetaCategoria(itemEstadistica.categoria_notificacion).claseBarra"
+                :style="{ width: `${itemEstadistica.porcentaje_lectura}%` }"
+              ></div>
             </div>
           </div>
 
-          <!-- Columna 2: Pendientes por confirmar -->
-          <div class="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4">
-            <div class="mb-3 flex items-center justify-between">
-              <span class="inline-flex items-center gap-1.5 text-xs font-black text-amber-900">
+          <!-- Dos columnas limpias: Ya vieron (nombre + hora) y Faltan (solo nombre) -->
+          <div class="grid gap-4 sm:grid-cols-2">
+            <!-- Ya vieron -->
+            <div class="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4">
+              <p class="mb-3 flex items-center gap-1.5 text-xs font-black text-emerald-900">
+                <svg class="h-4 w-4 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                Ya vieron ({{ itemEstadistica.confirmados.length }})
+              </p>
+
+              <p v-if="itemEstadistica.confirmados.length === 0" class="text-xs font-semibold text-slate-500">
+                Nadie ha confirmado todavía.
+              </p>
+
+              <ul v-else class="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                <li
+                  v-for="conf in itemEstadistica.confirmados"
+                  :key="conf.id"
+                  class="flex items-center justify-between gap-2 rounded-xl border border-emerald-200/70 bg-white px-3 py-2 text-xs"
+                >
+                  <span class="truncate font-bold text-slate-900">{{ conf.nombre_completo }}</span>
+                  <span class="shrink-0 font-mono text-[11px] font-bold text-emerald-700">
+                    {{ formatearFechaHora(conf.fecha_confirmacion) }}
+                  </span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- Faltan por ver -->
+            <div class="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-4">
+              <p class="mb-3 flex items-center gap-1.5 text-xs font-black text-amber-900">
                 <svg class="h-4 w-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
                   <circle cx="12" cy="12" r="10" />
                   <polyline points="12 6 12 12 16 14" />
                 </svg>
-                Pendientes por confirmar ({{ item.pendientes.length }})
-              </span>
-            </div>
+                Faltan por ver ({{ itemEstadistica.pendientes.length }})
+              </p>
 
-            <p v-if="item.pendientes.length === 0" class="text-xs font-bold text-emerald-700">
-              Todos los destinatarios ya confirmaron esta publicación.
-            </p>
+              <p v-if="itemEstadistica.pendientes.length === 0" class="text-xs font-bold text-emerald-700">
+                Todos ya vieron esta notificación.
+              </p>
 
-            <div v-else class="max-h-56 space-y-2 overflow-y-auto pr-1">
-              <div
-                v-for="pend in item.pendientes"
-                :key="pend.usuario_id"
-                class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/60 bg-white px-3.5 py-2 text-xs"
-              >
-                <div>
-                  <p class="font-bold text-slate-800">{{ pend.nombre_completo }}</p>
-                  <p class="text-[10px] font-semibold text-slate-500">{{ pend.identificador_acceso }}</p>
-                </div>
-                <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
-                  Sin confirmar
-                </span>
-              </div>
+              <ul v-else class="max-h-60 space-y-1.5 overflow-y-auto pr-1">
+                <li
+                  v-for="pend in itemEstadistica.pendientes"
+                  :key="pend.usuario_id"
+                  class="rounded-xl border border-amber-200/70 bg-white px-3 py-2 text-xs font-bold text-slate-800"
+                >
+                  {{ pend.nombre_completo }}
+                </li>
+              </ul>
             </div>
           </div>
+
+          <!-- Pie del Modal -->
+          <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <button
+              type="button"
+              :disabled="eliminandoClave === itemEstadistica.clave"
+              @click="eliminarNotificacion(itemEstadistica)"
+              class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-black text-rose-700 hover:bg-rose-600 hover:text-white disabled:opacity-50"
+            >
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              </svg>
+              <span>{{ eliminandoClave === itemEstadistica.clave ? 'Eliminando...' : 'Eliminar notificación' }}</span>
+            </button>
+
+            <button
+              type="button"
+              @click="cerrarModalEstadistica"
+              class="rounded-full bg-slate-900 px-5 py-2 text-xs font-black text-white hover:bg-slate-800"
+            >
+              Cerrar
+            </button>
+          </div>
         </div>
-      </article>
+      </div>
     </div>
   </section>
 </template>

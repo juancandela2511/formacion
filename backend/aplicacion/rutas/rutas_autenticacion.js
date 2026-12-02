@@ -24,6 +24,7 @@ import {
   actualizarDatosCompletosUsuario,
   actualizarPermisosYRolUsuario,
   buscarUsuarioPorIdentificador,
+  eliminarUsuarioPorId,
   insertarNuevoUsuario,
   listarTodosLosUsuarios,
 } from '../modelos/usuario.js'
@@ -131,6 +132,18 @@ enrutadorAutenticacion.put('/usuarios/:id', async (req, res) => {
       return res.status(404).json({ detail: 'El usuario solicitado no existe.' })
     }
     return res.json(formatearRespuestaUsuario(actualizado, true))
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
+enrutadorAutenticacion.delete('/usuarios/:id', async (req, res) => {
+  try {
+    const ok = await eliminarUsuarioPorId(req.params.id)
+    if (!ok) {
+      return res.status(404).json({ detail: 'El usuario solicitado no existe.' })
+    }
+    return res.json({ eliminado: true, id: Number(req.params.id) })
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }

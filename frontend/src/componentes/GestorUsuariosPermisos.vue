@@ -39,6 +39,7 @@ const emitir = defineEmits<{
     },
   ): void
   (evento: 'alternarEstado', usuario: UsuarioAutenticado): void
+  (evento: 'usuarioEliminado', usuarioId: number): void
 }>()
 
 const nuevoIdentificador = ref('')
@@ -66,8 +67,37 @@ const editRol = ref<RolUsuario>('aprendiz')
 const editActivo = ref(true)
 const editPermisos = ref<string[]>([])
 const guardandoEdicion = ref(false)
+const eliminandoUsuarioId = ref<number | null>(null)
+const idsEliminados = ref<number[]>([])
 const mensajeEdicionExito = ref('')
 const mensajeEdicionError = ref('')
+
+async function eliminarUsuario(u: UsuarioAutenticado): Promise<void> {
+  const confirmado = window.confirm(
+    `¿Seguro que deseas eliminar permanentemente al usuario "${limpiarNombre(u.nombre_completo)}" (${u.identificador_acceso})?\n\nSi solo quieres impedirle entrar sin borrar su historial, usa el botón de Desactivar.`,
+  )
+  if (!confirmado) return
+
+  mensajeEdicionError.value = ''
+  mensajeEdicionExito.value = ''
+  eliminandoUsuarioId.value = u.id
+  try {
+    await clienteApi.eliminarUsuario(u.id)
+    if (!idsEliminados.value.includes(u.id)) {
+      idsEliminados.value.push(u.id)
+    }
+    if (usuarioEditando.value?.id === u.id) {
+      usuarioEditando.value = null
+    }
+    emitir('usuarioEliminado', u.id)
+    mensajeEdicionExito.value = `Usuario "${limpiarNombre(u.nombre_completo)}" eliminado correctamente.`
+  } catch (e) {
+    mensajeEdicionError.value =
+      e instanceof Error ? e.message : 'No fue posible eliminar el usuario.'
+  } finally {
+    eliminandoUsuarioId.value = null
+  }
+}
 
 function alternarVerClave(usuarioId: number): void {
   clavesVisibles.value[usuarioId] = !clavesVisibles.value[usuarioId]
@@ -127,9 +157,13 @@ async function guardarEdicionUsuario(): Promise<void> {
   }
 }
 
+const usuariosVisibles = computed(() =>
+  propiedades.usuarios.filter((u) => !idsEliminados.value.includes(u.id)),
+)
+
 const usuariosFiltrados = computed(() => {
   const q = busquedaUsuario.value.trim().toLowerCase()
-  return propiedades.usuarios.filter((u) => {
+  return usuariosVisibles.value.filter((u) => {
     if (filtroRolUsuario.value !== 'todos' && u.rol !== filtroRolUsuario.value) {
       return false
     }
@@ -143,8 +177,8 @@ const usuariosFiltrados = computed(() => {
 })
 
 function contarPorRol(rol: 'todos' | RolUsuario): number {
-  if (rol === 'todos') return propiedades.usuarios.length
-  return propiedades.usuarios.filter((u) => u.rol === rol).length
+  if (rol === 'todos') return usuariosVisibles.value.length
+  return usuariosVisibles.value.filter((u) => u.rol === rol).length
 }
 
 const permisosSeleccionados = ref<string[]>([
@@ -564,7 +598,8 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
         <div
           v-for="u in usuariosFiltrados"
           :key="u.id"
-          class="flex flex-col justify-between rounded-[1.85rem] border border-slate-200/90 bg-slate-50/60 p-4 text-xs shadow-sm transition hover:bg-white hover:shadow-md"
+          class="flex flex-col justify-between rounded-[1.85rem] border p-4 text-xs shadow-sm transition hover:bg-white hover:shadow-md"
+          :class="u.activo ? 'border-slate-200/90 bg-slate-50/60' : 'border-rose-200/80 bg-rose-50/30 opacity-75'"
         >
           <div class="flex items-center justify-between gap-2.5">
             <div class="flex min-w-0 items-center gap-3">
@@ -631,16 +666,33 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
                 <span>{{ u.tomar_en_cuenta_quiz_diario ? 'Diario: Sí' : 'Diario: No' }}</span>
               </button>
 
-              <!-- Botón por Icono Activo / Suspendido -->
+              <!-- Botón por Icono Activo / Desactivado -->
               <button
                 type="button"
                 @click="emitir('alternarEstado', u)"
-                :title="u.activo ? 'Usuario Activo (Clic para suspender)' : 'Usuario Suspendido (Clic para activar)'"
-                class="flex h-8 w-8 items-center justify-center rounded-full border text-xs font-black"
-                :class="u.activo ? 'border-emerald-300 bg-emerald-100 text-emerald-800' : 'border-rose-300 bg-rose-100 text-rose-800'"
+                :title="u.activo ? 'Usuario Activo (Clic para desactivar)' : 'Usuario Desactivado (Clic para activar)'"
+                class="flex h-8 w-8 items-center justify-center rounded-full border text-xs font-black transition"
+                :class="u.activo ? 'border-emerald-300 bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'border-amber-300 bg-amber-100 text-amber-800 hover:bg-amber-200'"
               >
                 <svg v-if="u.activo" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
-                <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/></svg>
+              </button>
+
+              <!-- Botón Eliminar Usuario -->
+              <button
+                type="button"
+                :disabled="eliminandoUsuarioId === u.id"
+                @click="eliminarUsuario(u)"
+                title="Eliminar usuario permanentemente"
+                class="flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-700 transition hover:bg-rose-600 hover:text-white disabled:opacity-50"
+              >
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
               </button>
             </div>
           </div>
@@ -667,9 +719,14 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
           </div>
 
           <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/60 pt-2.5">
-            <span class="rounded-full bg-[#26287A]/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#26287A]">
-              {{ u.rol }}
-            </span>
+            <div class="flex items-center gap-1.5">
+              <span class="rounded-full bg-[#26287A]/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#26287A]">
+                {{ u.rol }}
+              </span>
+              <span v-if="!u.activo" class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black uppercase text-rose-700">
+                Desactivado
+              </span>
+            </div>
             <span v-if="u.areas_asignadas?.length" class="truncate text-[11px] font-bold text-amber-800">
               {{ u.areas_asignadas.join(', ') }}
             </span>
@@ -863,21 +920,36 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
             {{ mensajeEdicionError }}
           </p>
 
-          <div class="flex items-center justify-end gap-2 pt-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
             <button
+              v-if="usuarioEditando"
               type="button"
-              @click="cerrarEditorUsuario"
-              class="rounded-full border border-slate-300 bg-white px-5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              :disabled="eliminandoUsuarioId === usuarioEditando.id"
+              @click="eliminarUsuario(usuarioEditando)"
+              class="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-black text-rose-700 hover:bg-rose-600 hover:text-white disabled:opacity-50"
             >
-              Cancelar
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              </svg>
+              <span>{{ eliminandoUsuarioId === usuarioEditando.id ? 'Eliminando...' : 'Eliminar usuario' }}</span>
             </button>
-            <button
-              type="submit"
-              :disabled="guardandoEdicion"
-              class="rounded-full bg-[#26287A] px-6 py-2 text-xs font-black text-white shadow-md hover:bg-[#1e2270] disabled:opacity-50"
-            >
-              {{ guardandoEdicion ? 'Guardando...' : 'Guardar Cambios' }}
-            </button>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                @click="cerrarEditorUsuario"
+                class="rounded-full border border-slate-300 bg-white px-5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                :disabled="guardandoEdicion"
+                class="rounded-full bg-[#26287A] px-6 py-2 text-xs font-black text-white shadow-md hover:bg-[#1e2270] disabled:opacity-50"
+              >
+                {{ guardandoEdicion ? 'Guardando...' : 'Guardar Cambios' }}
+              </button>
+            </div>
           </div>
         </form>
       </div>

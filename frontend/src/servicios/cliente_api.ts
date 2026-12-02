@@ -124,6 +124,14 @@ export const clienteApi = {
       body: JSON.stringify(datos),
     })
   },
+  eliminarUsuario(usuarioId: number) {
+    return peticionHttp<{ eliminado: boolean; id: number }>(
+      `/api/autenticacion/usuarios/${usuarioId}`,
+      {
+        method: 'DELETE',
+      },
+    )
+  },
   listarUsuarios(incluirClaves = false) {
     return peticionHttp<UsuarioAutenticado[]>(
       `/api/autenticacion/usuarios${incluirClaves ? '?incluir_claves=true' : ''}`,
@@ -480,6 +488,14 @@ export const clienteApi = {
       method: 'POST',
       body: JSON.stringify(datos),
     })
+  },
+  eliminarNotificacion(clave: string) {
+    return peticionHttp<{ eliminado: boolean; clave: string }>(
+      `/api/coordinador/notificaciones/${encodeURIComponent(clave)}`,
+      {
+        method: 'DELETE',
+      },
+    )
   },
 }
 

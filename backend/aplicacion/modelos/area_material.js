@@ -921,13 +921,63 @@ export async function eliminarPublicacionMuroPorId(pubId) {
       'DELETE FROM publicaciones_muro WHERE id = $1 RETURNING id',
       [idNum],
     )
+    await ejecutarConsulta(
+      'DELETE FROM confirmaciones_lectura_publicacion WHERE notificacion_clave = $1',
+      [`muro_${idNum}`],
+    )
     return res.rowCount > 0
   }
   const lista = estadoConexionBd.memoria.publicaciones_muro || []
   const idx = lista.findIndex((p) => Number(p.id) === idNum)
   if (idx === -1) return false
   lista.splice(idx, 1)
+  if (Array.isArray(estadoConexionBd.memoria.confirmaciones_lectura_publicacion)) {
+    estadoConexionBd.memoria.confirmaciones_lectura_publicacion =
+      estadoConexionBd.memoria.confirmaciones_lectura_publicacion.filter(
+        (c) => c.notificacion_clave !== `muro_${idNum}`,
+      )
+  }
   return true
+}
+
+export async function eliminarNotificacionPorClave(claveRaw = '') {
+  const clave = String(claveRaw || '').trim()
+  if (!clave) return false
+
+  if (clave.startsWith('muro_')) {
+    const idNum = Number(clave.slice(5))
+    if (!idNum) return false
+    return eliminarPublicacionMuroPorId(idNum)
+  }
+
+  if (clave.startsWith('evt_')) {
+    const idNum = Number(clave.slice(4))
+    if (!idNum) return false
+    if (estadoConexionBd.usandoPostgres) {
+      const res = await ejecutarConsulta(
+        'DELETE FROM eventos_notificacion WHERE id = $1 RETURNING id',
+        [idNum],
+      )
+      await ejecutarConsulta(
+        'DELETE FROM confirmaciones_lectura_publicacion WHERE notificacion_clave = $1',
+        [clave],
+      )
+      return res.rowCount > 0
+    }
+    const lista = estadoConexionBd.memoria.eventos_notificacion || []
+    const idx = lista.findIndex((e) => Number(e.id) === idNum)
+    if (idx === -1) return false
+    lista.splice(idx, 1)
+    if (Array.isArray(estadoConexionBd.memoria.confirmaciones_lectura_publicacion)) {
+      estadoConexionBd.memoria.confirmaciones_lectura_publicacion =
+        estadoConexionBd.memoria.confirmaciones_lectura_publicacion.filter(
+          (c) => c.notificacion_clave !== clave,
+        )
+    }
+    return true
+  }
+
+  return false
 }
 
 // ==============================================================================
