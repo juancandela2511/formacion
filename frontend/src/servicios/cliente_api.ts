@@ -51,16 +51,24 @@ import type {
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí definimos la dirección base del servidor backend en Node.js (puerto 8000 o dominio/IP en red/internet).
 const ENV_URL_API = (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_URL_API
-const URL_BASE_API: string =
-  ENV_URL_API === 'MISMO_ORIGEN'
-    ? ''
-    : ENV_URL_API ||
-      (typeof window !== 'undefined' &&
-      window.location.hostname &&
-      window.location.hostname !== 'localhost' &&
-      window.location.hostname !== '127.0.0.1'
-        ? `${window.location.protocol}//${window.location.hostname}:8000`
-        : 'http://localhost:8000')
+function resolverUrlBaseApi(): string {
+  const hostNavegador =
+    typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : 'localhost'
+  const protocoloNavegador =
+    typeof window !== 'undefined' && window.location.protocol ? window.location.protocol : 'http:'
+  const esHostRemoto = hostNavegador !== 'localhost' && hostNavegador !== '127.0.0.1'
+
+  if (ENV_URL_API === 'MISMO_ORIGEN') return ''
+  if (ENV_URL_API) {
+    // Si Docker inyectó http://localhost:PUERTO pero abrimos desde otra IP (ej: 192.168.220.77), adaptar el hostname automáticamente
+    if (esHostRemoto && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(ENV_URL_API)) {
+      return ENV_URL_API.replace(/^(https?:\/\/)(localhost|127\.0\.0\.1)/i, `$1${hostNavegador}`)
+    }
+    return ENV_URL_API
+  }
+  return esHostRemoto ? `${protocoloNavegador}//${hostNavegador}:8000` : 'http://localhost:8000'
+}
+const URL_BASE_API: string = resolverUrlBaseApi()
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES (CLIENTE HTTP FETCH)]:
 // Aquí encapsulamos las peticiones JSON con manejo de errores centralizado.
