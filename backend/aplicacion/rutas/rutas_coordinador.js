@@ -643,7 +643,7 @@ enrutadorCoordinador.post('/contenido-bloques', async (req, res) => {
           texto: `Nuevo módulo interactivo disponible en "${tema}"${dia > 0 ? ` (Día ${dia})` : ''}.`,
           tipo_origen: 'juego',
           referencia_id: nuevoModulo.id,
-          audiencia_tipo: !nombreArea || nombreArea === 'General' ? 'todos' : 'area',
+          audiencia_tipo: 'todos',
           audiencia_area: nombreArea === 'General' ? '' : nombreArea,
           audiencia_dia: dia > 0 ? dia : null,
           audiencia_roles: rolesNotifBloques,
@@ -1019,8 +1019,7 @@ enrutadorCoordinador.post('/publicaciones-video', async (req, res) => {
           texto: creada.descripcion || 'Se publicó un nuevo recurso audiovisual en la plataforma.',
           tipo_origen: 'video',
           referencia_id: creada.id,
-          audiencia_tipo:
-            !creada.nombre_area || creada.nombre_area === 'General' ? 'todos' : 'area',
+          audiencia_tipo: 'todos',
           audiencia_area: creada.nombre_area === 'General' ? '' : creada.nombre_area,
           audiencia_dia: creada.dia_organigrama > 0 ? creada.dia_organigrama : null,
           audiencia_roles: rolesNotifVideo,
