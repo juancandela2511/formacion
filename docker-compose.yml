@@ -106,6 +106,12 @@ services:
       URL_BASE_DATOS: postgresql://${BD_USUARIO:-admin_capacitacion}:${BD_CLAVE:-clave_segura_123}@base_datos:5432/${BD_NOMBRE:-bd_capacitacion_ia}
       URL_OLLAMA: http://ollama:11434
       MODELO_OLLAMA: ${MODELO_OLLAMA:-qwen2.5:3b}
+      IA_PRIORIDAD: ${IA_PRIORIDAD:-ollama_luego_externa}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODELO: ${GEMINI_MODELO:-gemini-2.0-flash}
+      IA_EXTERNA_API_KEY: ${IA_EXTERNA_API_KEY:-}
+      IA_EXTERNA_URL: ${IA_EXTERNA_URL:-https://api.groq.com/openai/v1}
+      IA_EXTERNA_MODELO: ${IA_EXTERNA_MODELO:-llama-3.3-70b-versatile}
       CLAVE_SECRETA_JWT: ${CLAVE_SECRETA_JWT:-secreto_super_seguro_empresarial_2026}
       PUNTAJE_META_APROBACION: ${PUNTAJE_META_APROBACION:-500}
     ports:

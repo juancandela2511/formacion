@@ -28,10 +28,18 @@ import {
   crearSesionQuiz,
   guardarRespuestaDePregunta,
   insertarPreguntaQuiz,
+  listarPreguntasDeSesion,
   listarRespuestasDeAprendiz,
+  marcarSesionCompletada,
   obtenerPreguntaPorIdYAprendiz,
   registrarAlertaCamaraEnSesion,
 } from '../modelos/evaluacion.js'
+import {
+  actualizarPermisosYRolUsuario,
+  buscarUsuarioPorId,
+  PERMISOS_POR_DEFECTO,
+  RolUsuario,
+} from '../modelos/usuario.js'
 import { generarPreguntaConOllama } from '../servicios/servicio_ollama.js'
 
 export const enrutadorAprendiz = Router()
@@ -200,20 +208,53 @@ enrutadorAprendiz.post('/responder', async (req, res) => {
       })
     }
 
+    let preguntaResultado = pregunta
     if (!pregunta.respondida) {
       const indiceElegido = Number(cuerpo.indice_elegido)
       const esCorrecta = indiceElegido === Number(pregunta.indice_correcto)
       const tiempoSegundos = Number(Number(cuerpo.tiempo_segundos || 1).toFixed(2))
-      const actualizada = await guardarRespuestaDePregunta(
+      preguntaResultado = await guardarRespuestaDePregunta(
         pregunta.id,
         indiceElegido,
         esCorrecta,
         tiempoSegundos,
       )
-      return res.json(formatearPreguntaParaFrontend(actualizada))
     }
 
-    return res.json(formatearPreguntaParaFrontend(pregunta))
+    let ascendidoAColaborador = false
+    let nuevoRol = null
+    let porcentajeFinalSesion = null
+
+    if (Boolean(preguntaResultado?.es_evaluacion_final)) {
+      const preguntasSesion = await listarPreguntasDeSesion(preguntaResultado.sesion_id)
+      const todasRespondidas =
+        preguntasSesion.length > 0 && preguntasSesion.every((p) => Boolean(p.respondida))
+
+      if (todasRespondidas) {
+        await marcarSesionCompletada(preguntaResultado.sesion_id)
+        const aciertos = preguntasSesion.filter((p) => Boolean(p.es_correcta)).length
+        porcentajeFinalSesion = Number(((aciertos / preguntasSesion.length) * 100).toFixed(1))
+
+        if (porcentajeFinalSesion >= 85) {
+          const usuarioBd = await buscarUsuarioPorId(cuerpo.aprendiz_id)
+          if (usuarioBd && usuarioBd.rol === RolUsuario.APRENDIZ) {
+            await actualizarPermisosYRolUsuario(usuarioBd.id, {
+              rol: RolUsuario.COLABORADOR,
+              permisos: PERMISOS_POR_DEFECTO.colaborador,
+            })
+            ascendidoAColaborador = true
+            nuevoRol = RolUsuario.COLABORADOR
+          }
+        }
+      }
+    }
+
+    return res.json({
+      ...formatearPreguntaParaFrontend(preguntaResultado),
+      ascendido_a_colaborador: ascendidoAColaborador,
+      nuevo_rol: nuevoRol,
+      porcentaje_evaluacion_final_sesion: porcentajeFinalSesion,
+    })
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }

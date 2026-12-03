@@ -32,8 +32,8 @@ import type {
 } from '../tipos/modelos'
 import CreadorContenidoIa from './CreadorContenidoIa.vue'
 import MotorJuegosClasicos from './MotorJuegosClasicos.vue'
-import MuroPublicaciones from './MuroPublicaciones.vue'
 import ReproductorVideoCapsula from './ReproductorVideoCapsula.vue'
+import SelectorDestinatariosNotificacion from './SelectorDestinatariosNotificacion.vue'
 
 type SeccionBiblioteca =
   | 'muro_publicaciones'
@@ -116,6 +116,7 @@ const modulosBloques = ref<ModuloContenidoBloques[]>([])
 const mostrarConstructorBloques = ref<boolean>(false)
 const moduloActivo = ref<ModuloContenidoBloques | null>(null)
 const retroalimentarIaConBloques = ref<boolean>(true)
+const rolesNotifBloques = ref<string[]>(['aprendiz'])
 
 // Filtros
 const areaFiltro = ref<string>('')
@@ -214,45 +215,10 @@ const areasFuente = computed(() =>
     : areasLocales.value,
 )
 
-// Convertimos también los materiales individuales subidos en `materiales_estudio` como módulos de 1 bloque (evitando duplicar los que ya vienen vinculados a un módulo por bloques)
+// Solo mostramos los módulos creados/publicados explícitamente en Contenido por Bloques.
+// Los materiales subidos en "Subir Material (IA)" son exclusivamente para alimentar el Chat IA y el Creador de Juegos, no visibles para practicantes.
 const todosLosModulosUnificados = computed<ModuloContenidoBloques[]>(() => {
   const lista: ModuloContenidoBloques[] = [...modulosBloques.value]
-  const idsMaterialesVinculados = new Set(
-    modulosBloques.value.map((m) => Number(m.material_ia_id || 0)).filter(Boolean),
-  )
-
-  for (const area of areasFuente.value) {
-    for (const mat of area.materiales || []) {
-      if (idsMaterialesVinculados.has(Number(mat.id))) continue
-      lista.push({
-        id: 100000 + Number(mat.id),
-        area_id: area.id,
-        nombre_area: area.nombre_area,
-        dia_organigrama: Number(mat.dia_organigrama || 1),
-        tema: mat.tema_especifico,
-        titulo: mat.titulo_documento,
-        creado_por: 'Formador',
-        fecha_creacion: mat.fecha_carga || '',
-        retroalimenta_ia: true,
-        material_ia_id: mat.id,
-        es_transversal: Boolean(mat.es_transversal),
-        areas_aplicacion: mat.areas_aplicacion || [],
-        subtema: mat.subtema || '',
-        palabras_clave: mat.palabras_clave || '',
-        tipo_documento_objetivo: mat.tipo_documento_objetivo || '',
-        bloques: [
-          {
-            id: `mat_${mat.id}`,
-            tipo: (mat.tipo_recurso as TipoBloqueInteractivo) || 'texto',
-            subtitulo: mat.titulo_documento,
-            contenido: mat.contenido_texto,
-            nombre_archivo: mat.nombre_archivo,
-            archivo_base64: mat.archivo_base64,
-          },
-        ],
-      })
-    }
-  }
 
   return lista.filter((m) => {
     if (areaFiltro.value && m.nombre_area !== areaFiltro.value && !m.es_transversal) return false
@@ -406,6 +372,55 @@ const publicacionesVideoFiltradas = computed<PublicacionVideo[]>(() => {
       return false
     }
     return true
+  })
+})
+
+interface GrupoDiaEstructurado {
+  dia: number
+  etiqueta: string
+  documentos: ModuloContenidoBloques[]
+  videos: PublicacionVideo[]
+  juegos: ModuloContenidoBloques[]
+  total: number
+}
+
+const contenidoEstructuradoPorDia = computed<GrupoDiaEstructurado[]>(() => {
+  const mapa = new Map<number, GrupoDiaEstructurado>()
+  const obtenerGrupo = (diaRaw: number) => {
+    const dia = Number(diaRaw || 0)
+    if (!mapa.has(dia)) {
+      mapa.set(dia, {
+        dia,
+        etiqueta: dia > 0 ? `Día ${dia}` : 'Contenido General (Sin día)',
+        documentos: [],
+        videos: [],
+        juegos: [],
+        total: 0,
+      })
+    }
+    return mapa.get(dia)!
+  }
+
+  for (const doc of modulosSoloDocumentos.value) {
+    const g = obtenerGrupo(Number(doc.dia_organigrama || 0))
+    g.documentos.push(doc)
+    g.total += 1
+  }
+  for (const vid of publicacionesVideoFiltradas.value) {
+    const g = obtenerGrupo(Number(vid.dia_organigrama || 0))
+    g.videos.push(vid)
+    g.total += 1
+  }
+  for (const j of modulosSoloJuegos.value) {
+    const g = obtenerGrupo(Number(j.dia_organigrama || 0))
+    g.juegos.push(j)
+    g.total += 1
+  }
+
+  return Array.from(mapa.values()).sort((a, b) => {
+    if (a.dia === 0) return 1
+    if (b.dia === 0) return -1
+    return a.dia - b.dia
   })
 })
 
@@ -841,6 +856,7 @@ async function guardarModuloPorBloques(): Promise<void> {
       titulo: nuevoTitulo.value.trim(),
       creado_por: usuarioActual.value?.nombre_completo.replace(/\s*\([^)]*\)\s*$/, '').trim() || 'Formador',
       retroalimentar_ia: retroalimentarIaConBloques.value,
+      audiencia_roles: [...rolesNotifBloques.value],
       bloques: bloquesBorrador.value,
     })
     modulosBloques.value.unshift(creado)
@@ -1247,7 +1263,7 @@ onBeforeUnmount(() => {
               <h3 class="text-base font-black text-slate-900">
                 {{
                   seccionActiva === 'muro_publicaciones'
-                    ? 'Muro de Publicaciones (Estilo Red Social)'
+                    ? 'Contenido Estructurado'
                     : seccionActiva === 'documentos_estudio'
                       ? '1. Material de Retroalimentación y Enlaces'
                       : seccionActiva === 'publicaciones_video'
@@ -1262,7 +1278,7 @@ onBeforeUnmount(() => {
               <p class="text-xs text-slate-500">
                 {{
                   seccionActiva === 'muro_publicaciones'
-                    ? 'Publica anuncios, imágenes, materiales, juegos o videos para todos o para un público específico'
+                    ? 'Visualización organizada de materiales, videos y juegos publicados por día, área y tema'
                     : seccionActiva === 'documentos_estudio'
                       ? `${modulosSoloDocumentos.length} material(es) y enlaces disponibles`
                       : seccionActiva === 'publicaciones_video'
@@ -1328,8 +1344,8 @@ onBeforeUnmount(() => {
                   : 'bg-slate-100 text-slate-700 hover:bg-indigo-50 hover:text-indigo-900'
               "
             >
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              <span>Publicaciones</span>
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+              <span>Contenido Estructurado</span>
             </button>
 
             <!-- 1. Material de retroalimentación y enlaces -->
@@ -1931,6 +1947,14 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="mt-5">
+          <SelectorDestinatariosNotificacion
+            v-model="rolesNotifBloques"
+            titulo="¿A quiénes les llega la notificación de esta actividad/módulo?"
+            descripcion="Elige qué roles deben recibir y confirmar esta actividad antes de publicarla."
+          />
         </div>
 
         <div class="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-5">
@@ -3308,16 +3332,203 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- =====================================================================
-           SECCIÓN 0: MURO DE PUBLICACIONES (ESTILO FACEBOOK CON PÚBLICO ESPECÍFICO)
+           SECCIÓN 0: VISUALIZACIÓN DEL CONTENIDO ESTRUCTURADO (POR DÍA, ÁREA Y TEMA)
       ====================================================================== -->
-      <MuroPublicaciones
-        v-else-if="seccionActiva === 'muro_publicaciones'"
-        :areas="areasFuente"
-        :modulos-juegos="modulosSoloJuegos"
-        :videos-publicados="publicacionesVideo"
-        @abrir-material="abrirMaterialDesdeMuro"
-        @abrir-juego="abrirJuegoDesdeMuro"
-      />
+      <div v-else-if="seccionActiva === 'muro_publicaciones'" class="space-y-5">
+        <!-- Resumen de estructura -->
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div class="flex items-center gap-3 rounded-[1.75rem] border border-indigo-200 bg-white p-4 shadow-xs">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-sm font-black text-[#26287A]">
+              {{ modulosSoloDocumentos.length }}
+            </span>
+            <div>
+              <p class="text-[11px] font-black uppercase tracking-wider text-slate-400">Materiales y Enlaces</p>
+              <p class="text-xs font-bold text-slate-700">Guías, lecturas y recursos</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 rounded-[1.75rem] border border-sky-200 bg-white p-4 shadow-xs">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sm font-black text-sky-700">
+              {{ publicacionesVideoFiltradas.length }}
+            </span>
+            <div>
+              <p class="text-[11px] font-black uppercase tracking-wider text-slate-400">Videos y Multimedia</p>
+              <p class="text-xs font-bold text-slate-700">Cápsulas explicativas</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 rounded-[1.75rem] border border-emerald-200 bg-white p-4 shadow-xs">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-sm font-black text-emerald-700">
+              {{ modulosSoloJuegos.length }}
+            </span>
+            <div>
+              <p class="text-[11px] font-black uppercase tracking-wider text-slate-400">Juegos Interactivos</p>
+              <p class="text-xs font-bold text-slate-700">Prácticas y retos activos</p>
+            </div>
+          </div>
+        </div>
+
+        <div
+          v-if="contenidoEstructuradoPorDia.length === 0"
+          class="rounded-[2.25rem] border-2 border-dashed border-slate-200 bg-white p-12 text-center"
+        >
+          <p class="text-sm font-black text-slate-700">No hay contenido estructurado para este filtro.</p>
+          <p class="mt-1 text-xs text-slate-500">
+            Prueba cambiando el día, el área o el buscador superior, o crea un nuevo material, video o juego.
+          </p>
+        </div>
+
+        <div v-else class="space-y-5">
+          <div
+            v-for="grupo in contenidoEstructuradoPorDia"
+            :key="grupo.dia"
+            class="rounded-[2.25rem] border border-slate-200/90 bg-white p-6 shadow-md"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#26287A] text-xs font-black text-white shadow-sm">
+                  {{ grupo.dia > 0 ? `D${grupo.dia}` : 'GEN' }}
+                </span>
+                <div>
+                  <h3 class="text-base font-black text-slate-900">{{ grupo.etiqueta }}</h3>
+                  <p class="text-[11px] font-semibold text-slate-500">
+                    {{ grupo.documentos.length }} material(es) · {{ grupo.videos.length }} video(s) · {{ grupo.juegos.length }} juego(s)
+                  </p>
+                </div>
+              </div>
+              <span class="rounded-full bg-indigo-50 px-3.5 py-1 text-xs font-black text-[#26287A]">
+                {{ grupo.total }} elemento(s) estructurado(s)
+              </span>
+            </div>
+
+            <div class="mt-5 space-y-5">
+              <!-- Paso 1: Materiales / Enlaces del día -->
+              <div v-if="grupo.documentos.length > 0" class="space-y-2.5">
+                <div class="flex items-center gap-2">
+                  <span class="flex h-5 w-5 items-center justify-center rounded-full bg-[#26287A] text-[10px] font-black text-white">1</span>
+                  <h4 class="text-xs font-black uppercase tracking-wider text-[#26287A]">
+                    Material de Estudio y Enlaces ({{ grupo.documentos.length }})
+                  </h4>
+                </div>
+                <div class="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                  <div
+                    v-for="doc in grupo.documentos"
+                    :key="`est_doc_${doc.id}`"
+                    class="flex flex-col justify-between rounded-[1.5rem] border border-indigo-100 bg-indigo-50/35 p-4 transition hover:border-indigo-300 hover:bg-white hover:shadow-sm"
+                  >
+                    <div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="rounded-full bg-[#26287A] px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
+                          Material
+                        </span>
+                        <span class="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {{ doc.nombre_area || 'General' }}
+                        </span>
+                      </div>
+                      <h4 class="mt-2 text-xs font-black text-slate-900">{{ doc.titulo }}</h4>
+                      <p class="mt-0.5 text-[11px] font-semibold text-[#26287A]">{{ doc.tema }}</p>
+                      <p class="mt-1.5 line-clamp-2 text-[11px] text-slate-600">
+                        {{ resumenExtractoDocumento(doc) }}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      @click="abrirDocumentoEnPantalla(doc); seccionActiva = 'documentos_estudio'"
+                      class="mt-3 w-full rounded-full bg-[#26287A] py-2 text-[11px] font-black text-white transition hover:bg-[#1d2063]"
+                    >
+                      Ver material →
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Paso 2: Videos del día -->
+              <div v-if="grupo.videos.length > 0" class="space-y-2.5">
+                <div class="flex items-center gap-2">
+                  <span class="flex h-5 w-5 items-center justify-center rounded-full bg-sky-600 text-[10px] font-black text-white">2</span>
+                  <h4 class="text-xs font-black uppercase tracking-wider text-sky-800">
+                    Videos Explicativos ({{ grupo.videos.length }})
+                  </h4>
+                </div>
+                <div class="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                  <div
+                    v-for="vid in grupo.videos"
+                    :key="`est_vid_${vid.id}`"
+                    class="flex flex-col justify-between rounded-[1.5rem] border border-sky-100 bg-sky-50/40 p-4 transition hover:border-sky-300 hover:bg-white hover:shadow-sm"
+                  >
+                    <div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="rounded-full bg-sky-600 px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
+                          Video
+                        </span>
+                        <span class="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {{ vid.nombre_area || 'General' }}
+                        </span>
+                      </div>
+                      <h4 class="mt-2 text-xs font-black text-slate-900">{{ vid.titulo }}</h4>
+                      <p class="mt-1.5 line-clamp-2 text-[11px] text-slate-600">
+                        {{ vid.descripcion || 'Recurso audiovisual explicativo.' }}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      @click="seccionActiva = 'publicaciones_video'"
+                      class="mt-3 w-full rounded-full bg-sky-600 py-2 text-[11px] font-black text-white transition hover:bg-sky-700"
+                    >
+                      Ver video →
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Paso 3: Juegos y prácticas del día -->
+              <div v-if="grupo.juegos.length > 0" class="space-y-2.5">
+                <div class="flex items-center gap-2">
+                  <span class="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-black text-white">3</span>
+                  <h4 class="text-xs font-black uppercase tracking-wider text-emerald-800">
+                    Actividades y Juegos Interactivos ({{ grupo.juegos.length }})
+                  </h4>
+                </div>
+                <div class="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                  <div
+                    v-for="juego in grupo.juegos"
+                    :key="`est_jue_${juego.id}`"
+                    class="flex flex-col justify-between rounded-[1.5rem] border border-emerald-100 bg-emerald-50/40 p-4 transition hover:border-emerald-300 hover:bg-white hover:shadow-sm"
+                  >
+                    <div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-black uppercase text-white">
+                          Juego
+                        </span>
+                        <span class="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          {{ juego.nombre_area || 'General' }}
+                        </span>
+                      </div>
+                      <h4 class="mt-2 text-xs font-black text-slate-900">{{ juego.titulo }}</h4>
+                      <p class="mt-0.5 text-[11px] font-semibold text-emerald-800">{{ juego.tema }}</p>
+                      <div class="mt-1.5 flex flex-wrap gap-1">
+                        <span
+                          v-for="cat in categoriaJuegoDeModulo(juego)"
+                          :key="cat.id"
+                          class="rounded-full border px-2 py-0.5 text-[10px] font-bold"
+                          :class="cat.clase"
+                        >
+                          {{ cat.etiqueta }}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      @click="abrirModuloParaJugar(juego); seccionActiva = 'juegos_interactivos'"
+                      class="mt-3 w-full rounded-full bg-emerald-600 py-2 text-[11px] font-black text-white transition hover:bg-emerald-700"
+                    >
+                      Abrir juego →
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- =====================================================================
            SECCIÓN 5: CREAR CONTENIDO CON IA (SOLO FORMADOR / SUPERVISOR)

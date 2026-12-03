@@ -53,17 +53,22 @@ export function validarPreguntaOllamaJSON(objetoCrudo = {}) {
 }
 
 export function validarPeticionCargarMaterial(cuerpo = {}) {
-  const areaId = Number(cuerpo.area_id)
-  const diaOrganigrama = Math.min(12, Math.max(1, Number(cuerpo.dia_organigrama || 1)))
+  const areaIdRaw = Number(cuerpo.area_id || 0)
+  const areaId = Number.isNaN(areaIdRaw) ? 0 : Math.max(0, areaIdRaw)
+  const diaRaw =
+    cuerpo.dia_organigrama === undefined || cuerpo.dia_organigrama === null || cuerpo.dia_organigrama === ''
+      ? 0
+      : Number(cuerpo.dia_organigrama)
+  const diaOrganigrama = Number.isNaN(diaRaw) ? 0 : Math.min(12, Math.max(0, diaRaw))
   const titulo = String(cuerpo.titulo_documento || '').trim()
-  const tema = String(cuerpo.tema_especifico || '').trim()
+  const tema = String(cuerpo.tema_especifico || '').trim() || titulo
   const contenido = String(cuerpo.contenido_texto || '').trim()
   const tipoRecurso = ['texto', 'pdf', 'imagen'].includes(cuerpo.tipo_recurso)
     ? cuerpo.tipo_recurso
     : 'texto'
   const nombreArchivo = String(cuerpo.nombre_archivo || '').trim()
   const archivoBase64 = String(cuerpo.archivo_base64 || '').trim()
-  const esTransversal = Boolean(cuerpo.es_transversal)
+  const esTransversal = Boolean(cuerpo.es_transversal) || areaId === 0
   const areasAplicacion = Array.isArray(cuerpo.areas_aplicacion)
     ? cuerpo.areas_aplicacion.map((a) => String(a).trim()).filter(Boolean)
     : []
@@ -74,12 +79,12 @@ export function validarPeticionCargarMaterial(cuerpo = {}) {
       ? String(cuerpo.palabras_clave).split(',').map((p) => p.trim()).filter(Boolean)
       : []
   const tipoDocumentoObjetivo = String(
-    cuerpo.tipo_documento_objetivo || 'Manual de Procedimiento',
+    cuerpo.tipo_documento_objetivo || 'Base de Conocimiento IA',
   ).trim()
 
-  if (!areaId || titulo.length < 3 || tema.length < 3 || contenido.length < 10) {
+  if (titulo.length < 2 || contenido.length < 5) {
     throw new Error(
-      'Verifica que el área, el día (1-12), título, tema y contenido técnico (o texto extraído del PDF/imagen) sean válidos.',
+      'Verifica que el título y el contenido técnico (o archivo adjunto) estén completos.',
     )
   }
   return {

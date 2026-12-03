@@ -108,47 +108,45 @@ Aquí pintamos todos los gráficos SVG, KPIs estadísticos circulares, alertas p
   </section>
 
   <section v-else class="space-y-6">
-    <!-- Encabezado Senior Data Analytics + Navegación de Sub-Vistas Analíticas en Cápsulas -->
-    <div class="relative overflow-hidden rounded-[2.5rem] border border-slate-200 bg-gradient-to-r from-[#131547] via-[#26287A] to-[#1e3a8a] p-6 text-white shadow-xl sm:p-7">
-      <div class="pointer-events-none absolute -top-20 -right-16 h-64 w-64 rounded-full bg-sky-400/15 blur-2xl"></div>
-
-      <div class="relative z-10 flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-sky-200">
+    <!-- Cabecera Limpia + Navegación Clara con Etiquetas -->
+    <div class="rounded-[2.25rem] border border-slate-200/90 bg-white p-6 shadow-md sm:p-7">
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
+        <div class="flex items-center gap-3.5">
+          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#26287A] text-white shadow-sm">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           </div>
           <div>
-            <h2 class="text-base font-black tracking-tight sm:text-lg">
-              Analítica de Rendimiento
+            <h2 class="text-lg font-black tracking-tight text-slate-900">
+              Resumen de Rendimiento
             </h2>
-            <p class="text-[11px] font-semibold text-sky-200/90">
+            <p class="text-xs font-medium text-slate-500">
               {{
                 (incluirDiarios ?? analitica.modo_incluir_diarios ?? true)
-                  ? 'Mostrando Quices Diarios + Evaluación Final'
-                  : 'Filtrado: Solo Evaluación Final / Config. por Persona'
+                  ? 'Incluye Quices Diarios y Evaluación Final'
+                  : 'Mostrando solo Evaluación Final oficial'
               }}
             </p>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2.5">
           <!-- Selector Rápido: Todos los Quices vs Solo Evaluación Final -->
-          <div class="flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/30 p-1 text-[11px] font-extrabold backdrop-blur-md">
+          <div class="flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
             <button
               type="button"
               @click="emitir('cambiarModoDiarios', true)"
-              class="rounded-full px-3 py-1 transition"
-              :class="(incluirDiarios ?? analitica.modo_incluir_diarios ?? true) ? 'bg-emerald-500 text-white shadow' : 'text-white/80 hover:bg-white/10'"
+              class="rounded-full px-3.5 py-1.5 transition"
+              :class="(incluirDiarios ?? analitica.modo_incluir_diarios ?? true) ? 'bg-[#26287A] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
             >
               Todos los Quices
             </button>
             <button
               type="button"
               @click="emitir('cambiarModoDiarios', false)"
-              class="rounded-full px-3 py-1 transition"
-              :class="!(incluirDiarios ?? analitica.modo_incluir_diarios ?? true) ? 'bg-amber-500 text-white shadow' : 'text-white/80 hover:bg-white/10'"
+              class="rounded-full px-3.5 py-1.5 transition"
+              :class="!(incluirDiarios ?? analitica.modo_incluir_diarios ?? true) ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'"
             >
-              Solo Oficial
+              Solo Eval. Final
             </button>
           </div>
 
@@ -156,175 +154,154 @@ Aquí pintamos todos los gráficos SVG, KPIs estadísticos circulares, alertas p
             type="button"
             @click="emitir('actualizar')"
             title="Actualizar métricas en vivo"
-            class="flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3.5 text-xs font-extrabold text-white transition hover:bg-white/20"
+            class="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-700 transition hover:bg-slate-100 hover:text-[#26287A]"
           >
             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-            <span class="hidden sm:inline">Actualizar</span>
+            <span>Actualizar</span>
           </button>
-
-          <div class="flex items-center gap-2 rounded-full border border-white/15 bg-slate-950/30 p-1.5 backdrop-blur-md">
-          <button
-            type="button"
-            @click="pestanaActiva = 'resumen_graficos'"
-            title="Gráficos y Conclusiones"
-            class="flex h-9 w-9 items-center justify-center rounded-full transition"
-            :class="
-              pestanaActiva === 'resumen_graficos'
-                ? 'bg-white text-[#26287A] shadow-lg'
-                : 'text-white/90 hover:bg-white/15'
-            "
-          >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          </button>
-          <button
-            type="button"
-            @click="pestanaActiva = 'analisis_areas'"
-            :title="`Análisis por Área Operativa (${areasConMaterialCount}/12 con material)`"
-            class="relative flex h-9 w-9 items-center justify-center rounded-full transition"
-            :class="
-              pestanaActiva === 'analisis_areas'
-                ? 'bg-white text-[#26287A] shadow-lg'
-                : 'text-white/90 hover:bg-white/15'
-            "
-          >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
-            <span v-if="areasConMaterialCount > 0" class="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-[9px] font-black text-white ring-2 ring-[#26287A]">
-              {{ areasConMaterialCount }}
-            </span>
-          </button>
-          <button
-            type="button"
-            @click="pestanaActiva = 'falencias_formador'"
-            :title="`Temas a Reforzar (${analitica.falencias_sistemicas_formador.length})`"
-            class="relative flex h-9 w-9 items-center justify-center rounded-full transition"
-            :class="
-              pestanaActiva === 'falencias_formador'
-                ? 'bg-rose-500 text-white shadow-lg'
-                : 'text-white/90 hover:bg-white/15'
-            "
-          >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-            <span v-if="analitica.falencias_sistemicas_formador.length" class="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-black text-white ring-2 ring-[#26287A]">
-              {{ analitica.falencias_sistemicas_formador.length }}
-            </span>
-          </button>
-          <button
-            type="button"
-            @click="pestanaActiva = 'curva_12_dias'"
-            title="Tabla de los 12 Días"
-            class="flex h-9 w-9 items-center justify-center rounded-full transition"
-            :class="
-              pestanaActiva === 'curva_12_dias'
-                ? 'bg-white text-[#26287A] shadow-lg'
-                : 'text-white/90 hover:bg-white/15'
-            "
-          >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-          </button>
-          <button
-            type="button"
-            @click="pestanaActiva = 'conclusiones_individuales'"
-            :title="`Conclusiones Individuales (${analitica.conclusiones_individuales.length})`"
-            class="flex h-9 w-9 items-center justify-center rounded-full transition"
-            :class="
-              pestanaActiva === 'conclusiones_individuales'
-                ? 'bg-white text-[#26287A] shadow-lg'
-                : 'text-white/90 hover:bg-white/15'
-            "
-          >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-          </button>
-          </div>
         </div>
       </div>
 
-      <!-- Medallones KPI Estadísticos Circulares (Media, Mediana, IQR, Desviación Estándar, Acierto Global, Falencias) -->
-      <div class="relative z-10 mt-5 grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-6">
-        <div class="flex items-center gap-3 rounded-[1.75rem] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sky-400/25 text-xs font-black text-sky-200 ring-2 ring-sky-300/30">
-            x̄
+      <!-- 4 Tarjetas KPI Limpias y Fáciles de Leer -->
+      <div class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="rounded-[1.5rem] border border-indigo-100 bg-indigo-50/45 p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600">Promedio del Grupo</span>
+            <span class="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black text-[#26287A]">
+              {{ analitica.kpis_estadisticos.aprendices_evaluados ?? analitica.kpis_estadisticos.total_aprendices }}/{{ analitica.kpis_estadisticos.total_aprendices }} evaluados
+            </span>
           </div>
-          <div>
-            <p class="text-[11px] font-semibold text-sky-200">Media Global Real</p>
-            <p class="text-lg font-black text-white">
-              {{ analitica.kpis_estadisticos.media_nota_global }}<span class="text-[11px] font-normal text-sky-200">/100</span>
-            </p>
-            <p class="text-[10px] text-sky-200/80">
-              Evaluados: {{ analitica.kpis_estadisticos.aprendices_evaluados ?? analitica.kpis_estadisticos.total_aprendices }}/{{ analitica.kpis_estadisticos.total_aprendices }}
-            </p>
-          </div>
+          <p class="mt-2 text-2xl font-black text-[#26287A]">
+            {{ analitica.kpis_estadisticos.media_nota_global }}<span class="text-sm font-bold text-slate-400"> / 100</span>
+          </p>
+          <p class="mt-1 text-[11px] font-medium text-slate-500">
+            Nota típica: {{ analitica.kpis_estadisticos.mediana_nota_global }}%
+          </p>
         </div>
 
-        <div class="flex items-center gap-3 rounded-[1.75rem] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-400/25 text-xs font-black text-emerald-200 ring-2 ring-emerald-300/30">
-            P50
+        <div class="rounded-[1.5rem] border border-emerald-100 bg-emerald-50/45 p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600">Precisión de Respuestas</span>
+            <span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
+              Aciertos
+            </span>
           </div>
-          <div>
-            <p class="text-[11px] font-semibold text-sky-200">Mediana &amp; IQR</p>
-            <p class="text-lg font-black text-emerald-300">
-              {{ analitica.kpis_estadisticos.mediana_nota_global }}%
-            </p>
-            <p class="text-[10px] text-sky-200/80">
-              P25:{{ analitica.kpis_estadisticos.p25_nota_global }}% · P75:{{ analitica.kpis_estadisticos.p75_nota_global }}%
-            </p>
-          </div>
+          <p class="mt-2 text-2xl font-black text-emerald-700">
+            {{ analitica.kpis_estadisticos.tasa_acierto_global }}%
+          </p>
+          <p class="mt-1 text-[11px] font-medium text-slate-600">
+            {{ analitica.kpis_estadisticos.total_aciertos }} correctas · {{ analitica.kpis_estadisticos.total_fallos }} fallos
+          </p>
         </div>
 
-        <div class="flex items-center gap-3 rounded-[1.75rem] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-sm font-black text-amber-200 ring-2 ring-amber-300/30">
-            σ
+        <div class="rounded-[1.5rem] border border-amber-100 bg-amber-50/45 p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600">Temas por Reforzar</span>
+            <span
+              class="rounded-full px-2.5 py-0.5 text-[10px] font-black"
+              :class="falenciasMasivasCount > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'"
+            >
+              {{ falenciasMasivasCount > 0 ? 'Atención' : 'Al día' }}
+            </span>
           </div>
-          <div>
-            <p class="text-[11px] font-semibold text-sky-200">Desviación (σ)</p>
-            <p class="text-lg font-black text-amber-300">
-              ±{{ analitica.kpis_estadisticos.desviacion_estandar_nota }}
-            </p>
-            <p class="text-[10px] text-sky-200/80">
-              {{ analitica.kpis_estadisticos.desviacion_estandar_nota > 15 ? 'Alta dispersión' : 'Grupo homogéneo' }}
-            </p>
-          </div>
+          <p class="mt-2 text-2xl font-black" :class="falenciasMasivasCount > 0 ? 'text-rose-700' : 'text-emerald-700'">
+            {{ falenciasMasivasCount }} <span class="text-sm font-bold">tema(s)</span>
+          </p>
+          <p class="mt-1 text-[11px] font-medium text-slate-500">
+            Donde el grupo presenta más fallos
+          </p>
         </div>
 
-        <div class="flex items-center gap-3 rounded-[1.75rem] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-indigo-400/30 text-xs font-black text-white ring-2 ring-white/25">
-            ✓
+        <div class="rounded-[1.5rem] border border-slate-200 bg-slate-50/70 p-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-600">Supervisión de Cámara</span>
+            <span
+              class="rounded-full px-2.5 py-0.5 text-[10px] font-black"
+              :class="analitica.kpis_estadisticos.total_alertas_camara > 0 ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'"
+            >
+              {{ analitica.kpis_estadisticos.total_alertas_camara > 0 ? 'Con alertas' : 'Sin alertas' }}
+            </span>
           </div>
-          <div>
-            <p class="text-[11px] font-semibold text-sky-200">Precisión</p>
-            <p class="text-lg font-black text-white">
-              {{ analitica.kpis_estadisticos.tasa_acierto_global }}%
-            </p>
-            <p class="text-[10px] text-sky-200/80">
-              {{ analitica.kpis_estadisticos.total_aciertos }}✓ · {{ analitica.kpis_estadisticos.total_fallos }}✕
-            </p>
-          </div>
+          <p class="mt-2 text-2xl font-black" :class="analitica.kpis_estadisticos.total_alertas_camara > 0 ? 'text-rose-700' : 'text-slate-800'">
+            {{ analitica.kpis_estadisticos.total_alertas_camara }} <span class="text-sm font-bold">alerta(s)</span>
+          </p>
+          <p class="mt-1 text-[11px] font-medium text-slate-500">
+            Detecciones de más de 1 persona
+          </p>
         </div>
+      </div>
 
-        <div class="flex items-center gap-3 rounded-[1.75rem] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-400/25 text-rose-200 ring-2 ring-rose-300/30">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
-          </div>
-          <div>
-            <p class="text-[11px] font-semibold text-sky-200">Falencias</p>
-            <p class="text-lg font-black" :class="falenciasMasivasCount > 0 ? 'text-rose-300' : 'text-emerald-300'">
-              {{ falenciasMasivasCount }} temas
-            </p>
-            <p class="text-[10px] text-sky-200/80">Falla colectiva</p>
-          </div>
-        </div>
+      <!-- Pestañas Claras con Nombre + Contador -->
+      <div class="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+        <button
+          type="button"
+          @click="pestanaActiva = 'resumen_graficos'"
+          class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold transition"
+          :class="
+            pestanaActiva === 'resumen_graficos'
+              ? 'bg-[#26287A] text-white shadow-sm'
+              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-[#26287A]'
+          "
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span>Resumen y Gráficos</span>
+        </button>
 
-        <div class="flex items-center gap-3 rounded-[1.75rem] border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm">
-          <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-2 ring-white/25">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          </div>
-          <div>
-            <p class="text-[11px] font-semibold text-sky-200">Proctoring</p>
-            <p class="text-lg font-black" :class="analitica.kpis_estadisticos.total_alertas_camara > 0 ? 'text-rose-300' : 'text-emerald-300'">
-              {{ analitica.kpis_estadisticos.total_alertas_camara }} alertas
-            </p>
-            <p class="text-[10px] text-sky-200/80">≥2 rostros</p>
-          </div>
-        </div>
+        <button
+          type="button"
+          @click="pestanaActiva = 'analisis_areas'"
+          class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold transition"
+          :class="
+            pestanaActiva === 'analisis_areas'
+              ? 'bg-[#26287A] text-white shadow-sm'
+              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-[#26287A]'
+          "
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+          <span>Por Área ({{ areasConMaterialCount }})</span>
+        </button>
+
+        <button
+          type="button"
+          @click="pestanaActiva = 'falencias_formador'"
+          class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold transition"
+          :class="
+            pestanaActiva === 'falencias_formador'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-rose-50 hover:text-rose-800'
+          "
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span>Temas a Reforzar ({{ analitica.falencias_sistemicas_formador.length }})</span>
+        </button>
+
+        <button
+          type="button"
+          @click="pestanaActiva = 'curva_12_dias'"
+          class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold transition"
+          :class="
+            pestanaActiva === 'curva_12_dias'
+              ? 'bg-[#26287A] text-white shadow-sm'
+              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-[#26287A]'
+          "
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Avance 12 Días</span>
+        </button>
+
+        <button
+          type="button"
+          @click="pestanaActiva = 'conclusiones_individuales'"
+          class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-extrabold transition"
+          :class="
+            pestanaActiva === 'conclusiones_individuales'
+              ? 'bg-[#26287A] text-white shadow-sm'
+              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-[#26287A]'
+          "
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span>Por Persona ({{ analitica.conclusiones_individuales.length }})</span>
+        </button>
       </div>
     </div>
 

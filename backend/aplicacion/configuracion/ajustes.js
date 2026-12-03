@@ -51,6 +51,13 @@ export const ajustes = {
   URL_BASE_DATOS: urlNormalizadaBd,
   URL_OLLAMA: process.env.URL_OLLAMA || 'http://localhost:11434',
   MODELO_OLLAMA: process.env.MODELO_OLLAMA || 'qwen2.5:3b',
+  // Soporte opcional de API externa de IA (respaldo o principal si Ollama no tiene suficiente potencia)
+  IA_PRIORIDAD: process.env.IA_PRIORIDAD || 'ollama_luego_externa',
+  GEMINI_API_KEY: String(process.env.GEMINI_API_KEY || '').trim(),
+  GEMINI_MODELO: process.env.GEMINI_MODELO || 'gemini-2.0-flash',
+  IA_EXTERNA_API_KEY: String(process.env.IA_EXTERNA_API_KEY || '').trim(),
+  IA_EXTERNA_URL: String(process.env.IA_EXTERNA_URL || 'https://api.groq.com/openai/v1').trim(),
+  IA_EXTERNA_MODELO: process.env.IA_EXTERNA_MODELO || 'llama-3.3-70b-versatile',
   CLAVE_SECRETA_JWT:
     process.env.CLAVE_SECRETA_JWT || 'secreto_super_seguro_empresarial_2026',
   PUNTAJE_META_APROBACION: Number(process.env.PUNTAJE_META_APROBACION || 500),

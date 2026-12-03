@@ -192,8 +192,32 @@ export const clienteApi = {
     subtema?: string
     palabras_clave?: string
     tipo_documento_objetivo?: string
+    audiencia_roles?: string[]
+    creado_por?: string
   }) {
     return peticionHttp<MaterialEstudio>('/api/coordinador/materiales', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+  extraerTextoPdf(archivo_base64: string) {
+    return peticionHttp<{ texto: string; longitud: number }>('/api/coordinador/extraer-texto-pdf', {
+      method: 'POST',
+      body: JSON.stringify({ archivo_base64 }),
+    })
+  },
+  extraerTextoArchivo(datos: {
+    archivo_base64: string
+    nombre_archivo: string
+    tipo_mime?: string
+  }) {
+    return peticionHttp<{
+      texto: string
+      longitud: number
+      tipo_detectado: string
+      aviso?: string
+      modelo_vision?: string
+    }>('/api/coordinador/extraer-texto-archivo', {
       method: 'POST',
       body: JSON.stringify(datos),
     })
@@ -280,6 +304,7 @@ export const clienteApi = {
     pregunta_pausa_mitad?: PreguntaJuegoClasico | null
     duracion_estimada_segundos?: number
     creado_por?: string
+    audiencia_roles?: string[]
   }) {
     return peticionHttp<PublicacionVideo>('/api/coordinador/publicaciones-video', {
       method: 'POST',
@@ -302,11 +327,14 @@ export const clienteApi = {
     material_id?: number | null
     texto_adjunto_directo?: string
     nombre_archivo_adjunto?: string
+    cantidad_niveles?: number
   }) {
     return peticionHttp<{
       tema_sugerido: string
       titulo_sugerido: string
       bloque: BloqueContenidoInteractivo
+      bloques?: BloqueContenidoInteractivo[]
+      total_niveles?: number
     }>('/api/coordinador/generar-juego-clasico-ia', {
       method: 'POST',
       body: JSON.stringify(datos),
@@ -334,6 +362,7 @@ export const clienteApi = {
     creado_por?: string
     retroalimentar_ia?: boolean
     bloques: BloqueContenidoInteractivo[]
+    audiencia_roles?: string[]
   }) {
     return peticionHttp<ModuloContenidoBloques>('/api/coordinador/contenido-bloques', {
       method: 'POST',
@@ -456,6 +485,19 @@ export const clienteApi = {
       notificaciones: ItemVisualizacionPublicacion[]
     }>(`/api/coordinador/notificaciones-pendientes?${q}`)
   },
+  listarMisNotificaciones(usuarioId: number, identificador = '') {
+    const q = new URLSearchParams({
+      usuario_id: String(usuarioId),
+      identificador,
+    }).toString()
+    return peticionHttp<{
+      usuario_id: number
+      nombre_completo: string
+      total_pendientes: number
+      total_confirmadas: number
+      notificaciones: ItemVisualizacionPublicacion[]
+    }>(`/api/coordinador/mis-notificaciones?${q}`)
+  },
   confirmarLecturaNotificacion(
     clave: string,
     datos: {
@@ -482,6 +524,7 @@ export const clienteApi = {
     audiencia_area?: string
     audiencia_dia?: number | null
     audiencia_personas?: string[]
+    audiencia_roles?: string[]
     creado_por?: string
   }) {
     return peticionHttp<PublicacionMuro>('/api/coordinador/notificaciones-alerta', {

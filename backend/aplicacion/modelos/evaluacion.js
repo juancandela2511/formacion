@@ -224,6 +224,38 @@ export async function listarRespuestasDeAprendiz(aprendizId) {
   )
 }
 
+export async function listarPreguntasDeSesion(sesionId) {
+  const idNum = Number(sesionId)
+  if (!idNum) return []
+  if (estadoConexionBd.usandoPostgres) {
+    const res = await ejecutarConsulta(
+      'SELECT * FROM preguntas_respondidas WHERE sesion_id = $1 ORDER BY id ASC',
+      [idNum],
+    )
+    return res.rows
+  }
+  return estadoConexionBd.memoria.preguntas_respondidas.filter(
+    (p) => Number(p.sesion_id) === idNum,
+  )
+}
+
+export async function marcarSesionCompletada(sesionId) {
+  const idNum = Number(sesionId)
+  if (!idNum) return null
+  if (estadoConexionBd.usandoPostgres) {
+    const res = await ejecutarConsulta(
+      'UPDATE sesiones_quiz SET completado = TRUE WHERE id = $1 RETURNING *',
+      [idNum],
+    )
+    return res.rows[0] || null
+  }
+  const sesion = estadoConexionBd.memoria.sesiones_quiz.find(
+    (s) => Number(s.id) === idNum,
+  )
+  if (sesion) sesion.completado = true
+  return sesion || null
+}
+
 export async function listarTodasLasRespuestasRespondidas() {
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
@@ -252,6 +284,8 @@ export default {
   obtenerPreguntaPorIdYAprendiz,
   guardarRespuestaDePregunta,
   listarRespuestasDeAprendiz,
+  listarPreguntasDeSesion,
+  marcarSesionCompletada,
   listarTodasLasRespuestasRespondidas,
   listarTodasLasSesionesQuiz,
 }

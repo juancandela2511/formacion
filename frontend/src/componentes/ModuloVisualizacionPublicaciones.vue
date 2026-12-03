@@ -23,6 +23,7 @@ import type {
   CategoriaNotificacionPc,
   ItemVisualizacionPublicacion,
 } from '../tipos/modelos'
+import SelectorDestinatariosNotificacion from './SelectorDestinatariosNotificacion.vue'
 
 const props = defineProps<{
   areas?: AreaCapacitacion[]
@@ -83,6 +84,7 @@ const alertaTitulo = ref('')
 const alertaTexto = ref('')
 const alertaAudiencia = ref<'todos' | 'area'>('todos')
 const alertaArea = ref('')
+const alertaRolesDestino = ref<string[]>(['aprendiz', 'colaborador', 'coordinador', 'supervisor'])
 const enviandoAlerta = ref(false)
 const mensajeExito = ref('')
 const mensajeError = ref('')
@@ -120,10 +122,12 @@ async function dispararAlertaEscritorio(): Promise<void> {
       categoria_notificacion: alertaCategoria.value,
       audiencia_tipo: alertaAudiencia.value,
       audiencia_area: alertaAudiencia.value === 'area' ? alertaArea.value : '',
+      audiencia_roles: [...alertaRolesDestino.value],
       creado_por: usuarioActual.value?.nombre_completo || 'Formador',
     })
     alertaTitulo.value = ''
     alertaTexto.value = ''
+    alertaRolesDestino.value = ['aprendiz', 'colaborador', 'coordinador', 'supervisor']
     mostrarEmisorRapido.value = false
     mensajeExito.value =
       'Notificación enviada. Aparecerá en la esquina superior derecha de los PCs conectados hasta que confirmen leído.'
@@ -367,6 +371,12 @@ onBeforeUnmount(() => {
         placeholder="Detalle breve que leerán en la ventana emergente de su computador..."
         class="w-full rounded-2xl border border-slate-300 bg-slate-50 p-3.5 text-xs text-slate-800"
       ></textarea>
+
+      <SelectorDestinatariosNotificacion
+        v-model="alertaRolesDestino"
+        titulo="Roles que recibirán esta notificación"
+        descripcion="Selecciona antes de enviar a qué roles les llegará el aviso (por ejemplo, solo Practicantes o incluir Colaboradores)."
+      />
 
       <div class="flex justify-end">
         <button

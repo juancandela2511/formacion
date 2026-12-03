@@ -214,6 +214,8 @@ async function cargarAreasDisponibles(): Promise<void> {
 function ajustarPermisosPorRol(rol: RolUsuario): void {
   if (rol === 'aprendiz') {
     permisosSeleccionados.value = ['realizar_quices_diarios', 'ver_areas_reforzar', 'realizar_evaluacion_final', 'proctoring_camara_obligatorio']
+  } else if (rol === 'colaborador') {
+    permisosSeleccionados.value = ['capacitacion_aprobada', 'realizar_quices_diarios', 'ver_areas_reforzar', 'realizar_evaluacion_final']
   } else if (rol === 'formador') {
     permisosSeleccionados.value = ['gestionar_plan_formacion', 'registrar_observaciones_diarias', 'cerrar_ciclo_informe_espana', 'crear_usuarios_todos', 'asignar_permisos']
   } else if (rol === 'coordinador') {
@@ -362,6 +364,7 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
           <label class="mb-1 block text-xs font-bold text-slate-600">Rol</label>
           <select v-model="nuevoRol" @change="ajustarPermisosPorRol(nuevoRol)" class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-900">
             <option value="aprendiz">Practicante / Aprendiz</option>
+            <option value="colaborador">Colaborador (Capacitado)</option>
             <option value="formador">Formador</option>
             <option value="coordinador">Coordinador</option>
             <option value="supervisor">Supervisor</option>
@@ -542,6 +545,20 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
         >
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
           <span>Practicantes ({{ contarPorRol('aprendiz') }})</span>
+        </button>
+
+        <button
+          type="button"
+          @click="filtroRolUsuario = 'colaborador'"
+          class="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-extrabold transition"
+          :class="
+            filtroRolUsuario === 'colaborador'
+              ? 'border-teal-600 bg-teal-600 text-white shadow-sm'
+              : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+          "
+        >
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 6 9 17l-5-5"/></svg>
+          <span>Colaboradores ({{ contarPorRol('colaborador') }})</span>
         </button>
 
         <button
@@ -877,6 +894,7 @@ Aquí pintamos el creador de cuentas con permisos y el directorio de usuarios co
                 class="w-full rounded-full border border-slate-300 px-4 py-2 text-sm font-bold text-slate-900"
               >
                 <option value="aprendiz">Practicante / Aprendiz</option>
+                <option value="colaborador">Colaborador (Capacitado)</option>
                 <option value="formador">Formador</option>
                 <option value="coordinador">Coordinador</option>
                 <option value="supervisor">Supervisor / Velador</option>

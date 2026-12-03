@@ -14,6 +14,7 @@ export const RolUsuario = {
   COORDINADOR: 'coordinador',
   FORMADOR: 'formador',
   APRENDIZ: 'aprendiz',
+  COLABORADOR: 'colaborador',
 }
 
 export const PERMISOS_POR_DEFECTO = {
@@ -42,6 +43,12 @@ export const PERMISOS_POR_DEFECTO = {
     'ver_areas_reforzar',
     'realizar_evaluacion_final',
     'proctoring_camara_obligatorio',
+  ],
+  colaborador: [
+    'capacitacion_aprobada',
+    'realizar_quices_diarios',
+    'ver_areas_reforzar',
+    'realizar_evaluacion_final',
   ],
 }
 

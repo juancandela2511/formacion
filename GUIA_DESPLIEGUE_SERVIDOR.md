@@ -78,3 +78,32 @@ docker exec -i contigo_postgres_prod psql -U admin_capacitacion -d bd_capacitaci
 - **Respaldo diario**: ~15 MB RAM (límite 128 MB)
 - **Ollama (`qwen2.5:3b`)**: ~2.5 GB RAM (límite 4 GB, descarga de RAM tras 30 min inactivo)
 - **Seguridad de red**: Puertos `5432` (BD), `11434` (IA) y `8000` (API) enlazados únicamente a `127.0.0.1`; solo el puerto `80` (o `443` con HTTPS/Caddy/Nginx) queda expuesto hacia afuera.
+
+---
+
+## Cómo actualizar el servidor en producción (`openmediavault` — `192.168.220.77:8090`)
+
+Cada vez que hagas cambios en tu PC y quieras publicarlos en el servidor de la empresa:
+
+### 1. En tu PC (PowerShell en `c:\Users\JuanSebastianCandela\Desktop\formacion`)
+```powershell
+git add .
+git commit -m "descripcion del cambio"
+git push origin main
+```
+
+### 2. En el servidor (`root@openmediavault:/opt/formacion`)
+Forma rápida usando el script incluido:
+```bash
+bash actualizar_servidor.sh
+```
+
+O manualmente paso a paso *(seguro: no toca `.env` ni `datos_servidor/`)*:
+```bash
+git fetch origin main
+git reset --hard origin/main
+docker compose -f docker-compose.produccion.yml up -d --build frontend backend
+```
+
+### 3. En el navegador (`http://192.168.220.77:8090`)
+Presiona **`Ctrl + Shift + R`** para recargar sin caché.

@@ -26,9 +26,9 @@ MAPA DEL ARCHIVO: frontend/src/vistas/VistaFormador.vue
 <script setup lang="ts">
 // [BLOQUE 1 - IMPORTACIONES]:
 // Aquí traemos herramientas o código de otros archivos para usarlos aquí.
-// La primera línea ejecutiva (`import { computed, onMounted, ref, watch } from 'vue'`)
+// La primera línea ejecutiva (`import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'`)
 // importa las utilidades reactivas de Vue 3.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BibliotecaContenidoAprendiz from '../componentes/BibliotecaContenidoAprendiz.vue'
 import GestorUsuariosPermisos from '../componentes/GestorUsuariosPermisos.vue'
 import ModuloChatTutorIa from '../componentes/ModuloChatTutorIa.vue'
@@ -39,6 +39,7 @@ import SeccionInformeEspana from '../componentes/SeccionInformeEspana.vue'
 import TarjetaAfinidad from '../componentes/TarjetaAfinidad.vue'
 import { usarSesionUsuario } from '../estados/sesion_usuario'
 import { clienteApi } from '../servicios/cliente_api'
+import { extraerTextoPdfCompletoConPdfJs } from '../servicios/extractor_pdf_web'
 import type {
   AlertaColectivaFormador,
   AnaliticaSeniorCompleta,
@@ -69,13 +70,13 @@ const mensajeError = ref('')
 
 const preguntasPorQuizDiario = ref(5)
 const areaSeleccionadaId = ref(0)
-const diaSeleccionado = ref(1)
+const diaSeleccionado = ref(0)
 const tituloDocumentoDia = ref('')
 const temaEspecificoDia = ref('')
 const subtemaEspecifico = ref('')
 const palabrasClave = ref('')
-const tipoDocumentoObjetivo = ref('Manual operativo')
-const alcanceContenido = ref<'especifico' | 'varias_areas' | 'transversal'>('especifico')
+const tipoDocumentoObjetivo = ref('Base de Conocimiento IA')
+const alcanceContenido = ref<'especifico' | 'varias_areas' | 'transversal'>('transversal')
 const otrasAreasSeleccionadas = ref<string[]>([])
 const contenidoTextoIa = ref('')
 const tipoRecursoSeleccionado = ref<TipoRecursoEstudio>('texto')
@@ -84,14 +85,7 @@ const archivoBase64Adjunto = ref('')
 const procesandoArchivo = ref(false)
 const mostrarTodoElContenidoArea = ref(true)
 const modoVistaAprendizContenido = ref(false)
-
-const tiposDocumentoOpciones = [
-  'Manual operativo',
-  'Protocolo de incidencias',
-  'Guía de aplicativo',
-  'Caso práctico / Ejemplo',
-  'Infografía / Referencia rápida',
-]
+const materialDetalleAbierto = ref<(MaterialEstudio & { nombre_area?: string }) | null>(null)
 
 function alternarOtraArea(nombreArea: string): void {
   const idx = otrasAreasSeleccionadas.value.indexOf(nombreArea)
@@ -141,8 +135,7 @@ async function cargarTodoFormador(): Promise<void> {
       mensajeError.value = primerFallo.reason instanceof Error ? primerFallo.reason.message : 'Error parcial al cargar métricas.'
     }
 
-    if (areasDemanda.value.length > 0 && areaSeleccionadaId.value === 0) {
-      areaSeleccionadaId.value = areasDemanda.value[0].id
+    if (areasDemanda.value.length > 0 && !areaSugerida.value) {
       areaSugerida.value = areasDemanda.value[0].nombre_area
     }
     if (reportesAprendices.value.length > 0 && aprendizObsId.value === 0) {
@@ -158,10 +151,157 @@ function cambiarModoDiariosDashboard(valor: boolean): void {
   cargarTodoFormador()
 }
 
-const areaActiva = computed(() => areasDemanda.value.find((a) => a.id === areaSeleccionadaId.value) || areasDemanda.value[0] || null)
+const areaActiva = computed(() =>
+  areaSeleccionadaId.value > 0
+    ? areasDemanda.value.find((a) => a.id === areaSeleccionadaId.value) || null
+    : null,
+)
 function materialesDelDia(d: number): MaterialEstudio[] {
-  return (areaActiva.value?.materiales || []).filter((m) => Number(m.dia_organigrama || 1) === d)
+  const fuente = areaActiva.value ? areaActiva.value.materiales || [] : todosLosMaterialesSubidosGlobal.value
+  return fuente.filter((m) => Number(m.dia_organigrama || 0) === d)
 }
+
+const STOPWORDS_ES = new Set([
+  'para', 'como', 'esta', 'este', 'esto', 'estos', 'estas', 'sobre', 'entre', 'desde', 'hasta',
+  'cuando', 'donde', 'quien', 'cual', 'todo', 'toda', 'todos', 'todas', 'pero', 'sino', 'porque',
+  'tambien', 'puede', 'deben', 'debe', 'cada', 'solo', 'unos', 'unas', 'tiene', 'tienen', 'hace',
+  'hacer', 'forma', 'parte', 'caso', 'casos', 'cualquier', 'archivo', 'documento', 'manual',
+])
+
+function extraerPalabrasClaveTexto(texto: string, nombreBase = ''): string[] {
+  const combinado = `${nombreBase} ${texto}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+  const conteo = new Map<string, number>()
+  for (const token of combinado.split(/\s+/)) {
+    if (token.length < 4 || /^\d+$/.test(token) || STOPWORDS_ES.has(token)) continue
+    conteo.set(token, (conteo.get(token) || 0) + 1)
+  }
+  return Array.from(conteo.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 7)
+    .map(([palabra]) => palabra)
+}
+
+function autocompletarCamposDesdeArchivo(
+  nombreArchivo: string,
+  textoExtraido: string,
+  tipo: TipoRecursoEstudio,
+): void {
+  const nombreLimpio = nombreArchivo
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const lineas = textoExtraido
+    .split(/[\r\n]+/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length >= 4)
+
+  const primeraLinea = lineas[0] || ''
+  const segundaLinea = lineas[1] || ''
+
+  if (nombreLimpio) {
+    tituloDocumentoDia.value = nombreLimpio.slice(0, 120)
+  } else if (primeraLinea) {
+    tituloDocumentoDia.value = primeraLinea.slice(0, 120)
+  }
+
+  temaEspecificoDia.value = (
+    primeraLinea && primeraLinea.length <= 120 ? primeraLinea : nombreLimpio || 'Conocimiento general IA'
+  ).slice(0, 140)
+
+  subtemaEspecifico.value = (
+    segundaLinea && segundaLinea.length <= 140
+      ? segundaLinea
+      : tipo === 'pdf'
+        ? `Documento PDF: ${nombreLimpio}`
+        : tipo === 'imagen'
+          ? `Referencia visual: ${nombreLimpio}`
+          : `Detalle operativo de ${nombreLimpio}`
+  ).slice(0, 140)
+
+  const claves = extraerPalabrasClaveTexto(textoExtraido, nombreLimpio)
+  if (claves.length > 0) {
+    palabrasClave.value = claves.join(', ')
+  }
+
+  if (textoExtraido.trim().length >= 5) {
+    contenidoTextoIa.value = textoExtraido.trim().slice(0, 80000)
+  } else if (!contenidoTextoIa.value.trim()) {
+    contenidoTextoIa.value =
+      tipo === 'imagen'
+        ? `Recurso visual "${nombreLimpio}" cargado como referencia para la IA de chat y creación de juegos.`
+        : `Documento "${nombreLimpio}" cargado como base de conocimiento para la IA de chat y creación de juegos.`
+  }
+}
+
+const blobUrlPdfActivo = ref<string>('')
+
+function limpiarBlobUrlPdf(): void {
+  if (blobUrlPdfActivo.value) {
+    URL.revokeObjectURL(blobUrlPdfActivo.value)
+    blobUrlPdfActivo.value = ''
+  }
+}
+
+function crearBlobUrlDesdeBase64Pdf(dataUrl: string): string {
+  try {
+    const soloBase64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl
+    const binario = atob(soloBase64)
+    const bytes = new Uint8Array(binario.length)
+    for (let i = 0; i < binario.length; i += 1) {
+      bytes[i] = binario.charCodeAt(i)
+    }
+    const blob = new Blob([bytes], { type: 'application/pdf' })
+    return URL.createObjectURL(blob)
+  } catch {
+    return dataUrl
+  }
+}
+
+function abrirDetalleMaterialIa(material: MaterialEstudio & { nombre_area?: string }): void {
+  limpiarBlobUrlPdf()
+  materialDetalleAbierto.value = material
+  if (material.tipo_recurso === 'pdf' && material.archivo_base64) {
+    blobUrlPdfActivo.value = crearBlobUrlDesdeBase64Pdf(material.archivo_base64)
+  }
+}
+
+function cerrarDetalleMaterialIa(): void {
+  limpiarBlobUrlPdf()
+  materialDetalleAbierto.value = null
+}
+
+onBeforeUnmount(() => {
+  limpiarBlobUrlPdf()
+})
+
+const analisisIaMaterialAbierto = computed(() => {
+  const mat = materialDetalleAbierto.value
+  if (!mat) return null
+  const texto = String(mat.contenido_texto || '').trim()
+  const palabras = texto ? texto.split(/\s+/).filter(Boolean).length : 0
+  const puntosClave = texto
+    .split(/(?<=[.!?])\s+|\r?\n+/)
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter((s) => s.length >= 22)
+    .slice(0, 6)
+  const clavesExplic = String(mat.palabras_clave || '')
+    .split(',')
+    .map((k) => k.trim())
+    .filter(Boolean)
+  const clavesDetectadas =
+    clavesExplic.length > 0 ? clavesExplic : extraerPalabrasClaveTexto(texto, mat.titulo_documento)
+  return {
+    palabras,
+    puntosClave,
+    clavesDetectadas,
+  }
+})
 
 const todosLosMaterialesSubidosGlobal = computed(() => {
   const lista: Array<MaterialEstudio & { nombre_area: string }> = []
@@ -228,56 +368,83 @@ async function manejarSeleccionArchivoIa(evento: Event): Promise<void> {
       /\.(png|jpe?g|webp|gif|bmp)$/i.test(nombreLower)
     const esTextoPlano =
       archivo.type.startsWith('text/') ||
-      /\.(txt|md|csv|json)$/i.test(nombreLower)
-    const esOfficeBinario = /\.(pptx?|docx?|xlsx?)$/i.test(nombreLower)
+      /\.(txt|md|csv|json|xml|html?)$/i.test(nombreLower)
+    const esOfficeModerno = /\.(docx|pptx|xlsx)$/i.test(nombreLower)
 
-    // 1. Proteger el navegador contra archivos demasiado pesados (> 8 MB)
-    if (archivo.size > MAX_BYTES_BASE64) {
+    const LIMITE_BYTES = 15 * 1024 * 1024
+    let base64Archivo = ''
+    if (archivo.size > LIMITE_BYTES) {
       archivoBase64Adjunto.value = ''
-      mensajeError.value = `El archivo «${archivo.name}» pesa ${(archivo.size / (1024 * 1024)).toFixed(1)} MB (máximo 8 MB en navegador para evitar bloqueos). Pega el texto clave abajo o adjunta una versión más liviana / PDF comprimido.`
-    } else if (esPdf || esImagen) {
-      const base64 = await new Promise<string>((resolver, rechazar) => {
+      mensajeError.value = `El archivo «${archivo.name}» pesa ${(archivo.size / (1024 * 1024)).toFixed(1)} MB (máximo 15 MB).`
+    } else {
+      base64Archivo = await new Promise<string>((resolver, rechazar) => {
         const lector = new FileReader()
         lector.onload = () => resolver(String(lector.result || ''))
         lector.onerror = () => rechazar(new Error('No se pudo leer el archivo.'))
         lector.readAsDataURL(archivo)
       })
-      archivoBase64Adjunto.value = base64
-    } else {
-      archivoBase64Adjunto.value = ''
+      archivoBase64Adjunto.value = esPdf || esImagen ? base64Archivo : ''
     }
 
-    // 2. Extracción segura según tipo real (NUNCA llamar archivo.text() sobre binarios como .pptx)
+    tipoRecursoSeleccionado.value = esPdf ? 'pdf' : esImagen ? 'imagen' : 'texto'
+
+    // Extracción y transcripción universal:
+    // 1. Para PDFs, usar primero el motor oficial PDF.js de Mozilla (extrae 100% del texto de todas las páginas)
+    let textoDetectado = ''
+    let avisoBackend = ''
+    let totalPaginasPdf = 0
     if (esPdf) {
-      tipoRecursoSeleccionado.value = 'pdf'
-      const slicePdf = archivo.slice(0, 350_000)
-      const buffer = await slicePdf.arrayBuffer()
-      const textoExtraido = extraerTextoLegibleDePdf(buffer)
-      if (textoExtraido.length >= 25) {
-        contenidoTextoIa.value = textoExtraido
-      } else if (!mensajeError.value) {
-        mensajeError.value =
-          'PDF adjuntado. Si está escaneado o comprimido, pega los puntos clave en el cuadro de texto para que la IA evalúe sobre información verificada.'
+      try {
+        const bufferPdf = await archivo.arrayBuffer()
+        const resPdfJs = await extraerTextoPdfCompletoConPdfJs(bufferPdf)
+        if (resPdfJs.texto.length >= 10) {
+          textoDetectado = resPdfJs.texto
+          totalPaginasPdf = resPdfJs.paginas
+        }
+      } catch {
+        // Si no hay acceso a PDF.js, el backend toma el relevo
       }
-    } else if (esImagen) {
-      tipoRecursoSeleccionado.value = 'imagen'
-      if (!contenidoTextoIa.value.trim() && !mensajeError.value) {
-        mensajeError.value =
-          'Imagen cargada. Escribe la explicación real de esta infografía para que la IA pueda evaluar únicamente sobre información verificada.'
+    }
+
+    // 2. Para Word (.docx), PowerPoint (.pptx), Excel (.xlsx), Imágenes (Ollama Visión), TXT o respaldo de PDF
+    if (textoDetectado.length < 15 && base64Archivo) {
+      try {
+        const resp = await clienteApi.extraerTextoArchivo({
+          archivo_base64: base64Archivo,
+          nombre_archivo: archivo.name,
+          tipo_mime: archivo.type || '',
+        })
+        if (resp?.texto) textoDetectado = resp.texto.trim()
+        if (resp?.aviso) avisoBackend = resp.aviso
+      } catch {
+        // Respaldo local para texto plano
       }
-    } else if (esTextoPlano) {
-      tipoRecursoSeleccionado.value = 'texto'
-      const sliceTxt = archivo.slice(0, 120_000)
-      const textoPlano = (await sliceTxt.text()).replace(/\u0000/g, '').trim()
-      if (textoPlano) {
-        contenidoTextoIa.value = textoPlano.slice(0, 15000)
-      }
-    } else if (esOfficeBinario) {
-      tipoRecursoSeleccionado.value = 'texto'
-      mensajeError.value = `Detectamos un archivo de Office («${archivo.name}»). Para evitar que el navegador se congele con binarios pesados, expórtalo a PDF/TXT o pega el contenido clave de las diapositivas en el cuadro de texto de abajo.`
+    }
+
+    if (textoDetectado.length < 15 && esTextoPlano) {
+      const sliceTxt = archivo.slice(0, 250_000)
+      textoDetectado = (await sliceTxt.text()).replace(/\u0000/g, '').trim()
+    }
+
+    autocompletarCamposDesdeArchivo(archivo.name, textoDetectado, tipoRecursoSeleccionado.value)
+
+    if (textoDetectado.length >= 20) {
+      const etiquetaFormato = esPdf
+        ? `PDF (${totalPaginasPdf > 0 ? `${totalPaginasPdf} pág.` : 'completo'})`
+        : esOfficeModerno
+          ? nombreLower.endsWith('.pptx')
+            ? 'PowerPoint'
+            : nombreLower.endsWith('.xlsx')
+              ? 'Excel'
+              : 'Word'
+          : esImagen
+            ? 'Imagen (transcrita por IA Visión)'
+            : 'Archivo'
+      mensajeExito.value = `${etiquetaFormato} transcrito por completo (${textoDetectado.length} caracteres): toda la información se cargó en la tarjeta.`
+    } else if (avisoBackend) {
+      mensajeError.value = avisoBackend
     } else {
-      tipoRecursoSeleccionado.value = 'texto'
-      mensajeError.value = `Formato no soportado directamente para extracción automática («${archivo.name}»). Usa PDF, Imagen (PNG/JPG) o TXT, o pega el texto clave abajo.`
+      mensajeExito.value = 'Archivo adjuntado y campos base completados. Puedes ajustar el texto si deseas.'
     }
   } catch (e) {
     mensajeError.value =
@@ -304,37 +471,38 @@ async function subirInformacionIa(): Promise<void> {
   mensajeExito.value = ''
   mensajeError.value = ''
   try {
+    const esGeneral = areaSeleccionadaId.value === 0 || alcanceContenido.value === 'transversal'
     const areaPrincipalNombre = areaActiva.value?.nombre_area || ''
-    const areasAplicacion =
-      alcanceContenido.value === 'transversal'
-        ? areasDemanda.value.map((a) => a.nombre_area)
-        : alcanceContenido.value === 'varias_areas'
-          ? Array.from(new Set([areaPrincipalNombre, ...otrasAreasSeleccionadas.value].filter(Boolean)))
-          : areaPrincipalNombre
-            ? [areaPrincipalNombre]
-            : []
+    const areasAplicacion = esGeneral
+      ? areasDemanda.value.map((a) => a.nombre_area)
+      : alcanceContenido.value === 'varias_areas'
+        ? Array.from(new Set([areaPrincipalNombre, ...otrasAreasSeleccionadas.value].filter(Boolean)))
+        : areaPrincipalNombre
+          ? [areaPrincipalNombre]
+          : []
 
     await clienteApi.cargarMaterialEstudio({
       area_id: areaSeleccionadaId.value,
       dia_organigrama: diaSeleccionado.value,
       titulo_documento: tituloDocumentoDia.value.trim(),
-      tema_especifico: temaEspecificoDia.value.trim(),
+      tema_especifico: temaEspecificoDia.value.trim() || tituloDocumentoDia.value.trim(),
       contenido_texto: contenidoTextoIa.value.trim(),
       tipo_recurso: tipoRecursoSeleccionado.value,
       nombre_archivo: nombreArchivoAdjunto.value,
       archivo_base64: archivoBase64Adjunto.value,
-      es_transversal: alcanceContenido.value === 'transversal',
+      es_transversal: esGeneral,
       areas_aplicacion: areasAplicacion,
       subtema: subtemaEspecifico.value.trim(),
       palabras_clave: palabrasClave.value.trim(),
       tipo_documento_objetivo: tipoDocumentoObjetivo.value,
+      creado_por: usuarioActual.value?.nombre_completo || 'Formador',
     })
-    mensajeExito.value = `Material (${tipoDocumentoObjetivo.value}) subido al Día ${diaSeleccionado.value} (${alcanceContenido.value === 'transversal' ? 'Transversal a todas las áreas' : areasAplicacion.join(', ')}).`
+    const etiquetaDia = diaSeleccionado.value > 0 ? `Día ${diaSeleccionado.value}` : 'Sin día específico (General)'
+    mensajeExito.value = `Información cargada a la IA (${etiquetaDia} · ${esGeneral ? 'General / Todas las áreas' : areasAplicacion.join(', ')}). Ya está lista para el Chat IA y Creador de Juegos.`
     tituloDocumentoDia.value = ''
     temaEspecificoDia.value = ''
     subtemaEspecifico.value = ''
     palabrasClave.value = ''
-    alcanceContenido.value = 'especifico'
     otrasAreasSeleccionadas.value = []
     contenidoTextoIa.value = ''
     limpiarArchivoAdjunto()
@@ -442,20 +610,22 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
       <form @submit.prevent="subirInformacionIa" class="space-y-4 rounded-[2.25rem] border border-slate-200/90 bg-white p-6 shadow-md sm:p-7 xl:col-span-4">
         <div class="flex items-center gap-3.5 border-b border-slate-100 pb-4">
           <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-lg font-black text-white shadow-sm ring-4 ring-emerald-100">
-            D{{ diaSeleccionado }}
+            {{ diaSeleccionado > 0 ? `D${diaSeleccionado}` : 'IA' }}
           </div>
           <div>
             <h3 class="text-lg font-black text-slate-900">
-              Subir Material
-            
+              Subir Material para la IA
             </h3>
-            
+            <p class="text-[11px] font-semibold text-slate-500">
+              Solo alimenta el Chat IA y el Creador de Juegos/Videos (no visible para practicantes).
+            </p>
           </div>
         </div>
 
         <div>
-          <label class="mb-1 block text-xs font-bold text-slate-600">Área Principal</label>
+          <label class="mb-1 block text-xs font-bold text-slate-600">Área Principal (Opcional)</label>
           <select v-model.number="areaSeleccionadaId" class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-900">
+            <option :value="0">Sin área específica (General / Opcional)</option>
             <option v-for="a in areasDemanda" :key="a.id" :value="a.id">{{ a.nombre_area }} ({{ a.materiales?.length || 0 }} docs)</option>
           </select>
         </div>
@@ -513,32 +683,24 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
           </div>
         </div>
 
-        <div class="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label class="mb-1 block text-xs font-bold text-slate-600">Día del Plan</label>
-            <select v-model.number="diaSeleccionado" class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs font-extrabold text-[#26287A]">
-              <option v-for="d in 12" :key="d" :value="d">Día {{ d }}</option>
-            </select>
-          </div>
-
-          <div>
-            <label class="mb-1 block text-xs font-bold text-slate-600">Tipo de Contenido</label>
-            <select v-model="tipoDocumentoObjetivo" class="w-full rounded-full border border-slate-300 px-3.5 py-2.5 text-xs font-bold text-slate-800">
-              <option v-for="opt in tiposDocumentoOpciones" :key="opt" :value="opt">{{ opt }}</option>
-            </select>
-          </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-slate-600">Día del Plan (Opcional)</label>
+          <select v-model.number="diaSeleccionado" class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs font-extrabold text-[#26287A]">
+            <option :value="0">Sin día específico (General / Opcional)</option>
+            <option v-for="d in 12" :key="d" :value="d">Día {{ d }}</option>
+          </select>
         </div>
 
-        <!-- Selector de Archivo Circular -->
+        <!-- Selector de Archivo Universal -->
         <div class="rounded-[1.85rem] border-2 border-dashed border-indigo-200 bg-indigo-50/40 p-4 text-center">
           <label class="block cursor-pointer">
             <span class="inline-flex items-center justify-center gap-1.5 text-xs font-black text-[#26287A]">
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-              <span>Adjuntar PDF, Imagen o TXT</span>
+              <span>Adjuntar PDF, Word, PowerPoint, Excel, Imagen o TXT (transcribe todo)</span>
             </span>
             <input
               type="file"
-              accept=".pdf,image/*,.txt"
+              accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv,.json,image/*"
               @change="manejarSeleccionArchivoIa"
               class="mt-2.5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-full file:border-0 file:bg-[#26287A] file:px-4 file:py-1.5 file:text-xs file:font-extrabold file:text-white hover:file:bg-[#1e2270]"
             />
@@ -559,14 +721,14 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
           />
         </div>
 
-        <input v-model="tituloDocumentoDia" type="text" required placeholder="Título del documento (ej: Manual de Incidencias XS)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs font-semibold" />
-        <input v-model="temaEspecificoDia" type="text" required placeholder="Tema principal específico (ej: Gestión de devoluciones en Alina)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs font-semibold" />
-        <input v-model="subtemaEspecifico" type="text" placeholder="Subtema o proceso exacto (ej: Registro de comentario a delegación)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs" />
-        <input v-model="palabrasClave" type="text" placeholder="Palabras clave separadas por coma (ej: Alina, XS, devolución, SLA)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs" />
-        <textarea v-model="contenidoTextoIa" rows="4" required placeholder="Contenido real o protocolo verificado para la IA y aprendices..." class="w-full rounded-3xl border border-slate-300 p-4 text-xs"></textarea>
+        <input v-model="tituloDocumentoDia" type="text" required placeholder="Título de la tarjeta (se llena solo al subir archivo)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs font-semibold" />
+        <input v-model="temaEspecificoDia" type="text" placeholder="Tema principal (se llena solo al subir archivo)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs font-semibold" />
+        <input v-model="subtemaEspecifico" type="text" placeholder="Subtema o proceso exacto (se llena solo al subir archivo)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs" />
+        <input v-model="palabrasClave" type="text" placeholder="Palabras clave separadas por coma (se llena solo al subir archivo)..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs" />
+        <textarea v-model="contenidoTextoIa" rows="4" required placeholder="Contenido extraído o protocolo verificado para la IA de chat y creador de juegos..." class="w-full rounded-3xl border border-slate-300 p-4 text-xs"></textarea>
 
         <button type="submit" :disabled="procesandoArchivo" class="w-full rounded-full bg-emerald-600 py-3 text-sm font-black text-white shadow-md hover:bg-emerald-700 disabled:opacity-50">
-          {{ procesandoArchivo ? 'Procesando...' : '+ Subir Material Específico a la IA' }}
+          {{ procesandoArchivo ? 'Procesando...' : '+ Alimentar IA (Chat y Juegos)' }}
         </button>
       </form>
 
@@ -620,8 +782,11 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
                 {{ (mostrarTodoElContenidoArea ? todosLosMaterialesSubidosGlobal : materialesDelDia(diaSeleccionado)).length }}
               </div>
               <h4 class="text-base font-black text-slate-900">
-                Base Activa 
+                Base Activa IA
               </h4>
+              <span class="hidden rounded-full bg-indigo-50 px-3 py-1 text-[11px] font-bold text-[#26287A] sm:inline-block">
+                Haz doble clic en cualquier tarjeta para ver el detalle y análisis IA
+              </span>
             </div>
           </div>
 
@@ -632,7 +797,9 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
             <div
               v-for="m in (mostrarTodoElContenidoArea ? todosLosMaterialesSubidosGlobal : materialesDelDia(diaSeleccionado))"
               :key="m.id"
-              class="flex flex-col justify-between rounded-[1.85rem] border border-slate-200/90 bg-slate-50/70 p-5 text-xs shadow-sm"
+              @dblclick="abrirDetalleMaterialIa(m)"
+              title="Haz doble clic para ver el contenido completo y lo que analizó la IA"
+              class="flex cursor-pointer flex-col justify-between rounded-[1.85rem] border border-slate-200/90 bg-slate-50/70 p-5 text-xs shadow-sm transition hover:border-indigo-300 hover:bg-white hover:shadow-md"
             >
               <div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -650,7 +817,7 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
                       {{ m.tipo_recurso || 'texto' }}
                     </span>
                     <span class="rounded-full bg-[#26287A] px-2.5 py-0.5 text-[10px] font-extrabold text-white">
-                      {{ (m as any).nombre_area || areaActiva?.nombre_area }} · D{{ m.dia_organigrama }}
+                      {{ m.es_transversal ? 'General' : ((m as any).nombre_area || areaActiva?.nombre_area || 'General') }} · {{ Number(m.dia_organigrama || 0) > 0 ? `D${m.dia_organigrama}` : 'Sin día' }}
                     </span>
                     <span
                       v-if="m.es_transversal"
@@ -700,14 +867,14 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
                 </div>
 
                 <div v-if="m.tipo_recurso === 'pdf' && m.archivo_base64" class="mt-2.5">
-                  <a
-                    :href="m.archivo_base64"
-                    :download="m.nombre_archivo || `${m.titulo_documento}.pdf`"
-                    class="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1 text-xs font-extrabold text-[#26287A]"
+                  <button
+                    type="button"
+                    @click.stop="abrirDetalleMaterialIa(m)"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1 text-xs font-extrabold text-[#26287A] transition hover:bg-[#26287A] hover:text-white"
                   >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
                     <span>Ver PDF</span>
-                  </a>
+                  </button>
                 </div>
 
                 <p class="mt-2.5 line-clamp-4 whitespace-pre-line rounded-2xl border border-slate-200/80 bg-white p-3 text-slate-700">
@@ -805,6 +972,128 @@ Aquí pintamos el apartado correspondiente a la opción elegida en el menú supe
       </div>
 
       <SeccionInformeEspana :informes="informesEspana" :permitir-cerrar="true" :cerrando="cerrandoCiclo" @cerrar-ciclo="ejecutarCierre" />
+    </div>
+
+    <!-- MODAL DE VISUALIZACIÓN Y ANÁLISIS IA (DOBLE CLIC EN TARJETA DE MATERIAL IA) -->
+    <div
+      v-if="materialDetalleAbierto && analisisIaMaterialAbierto"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+      @click.self="cerrarDetalleMaterialIa"
+    >
+      <div class="w-full max-w-3xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-2xl">
+        <div class="flex items-start justify-between gap-3 bg-[#26287A] px-6 py-5 text-white">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-200">
+                Base de Conocimiento IA · Chat & Creador de Juegos
+              </span>
+              <span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-indigo-100">
+                {{ materialDetalleAbierto.es_transversal ? 'General' : (materialDetalleAbierto.nombre_area || 'General') }}
+                · {{ Number(materialDetalleAbierto.dia_organigrama || 0) > 0 ? `Día ${materialDetalleAbierto.dia_organigrama}` : 'Sin día' }}
+              </span>
+            </div>
+            <h3 class="mt-2 text-lg font-black leading-snug">
+              {{ materialDetalleAbierto.titulo_documento }}
+            </h3>
+            <p class="mt-0.5 text-xs text-indigo-100">
+              Tema: {{ materialDetalleAbierto.tema_especifico }}
+              <template v-if="materialDetalleAbierto.subtema"> · Subtema: {{ materialDetalleAbierto.subtema }}</template>
+            </p>
+          </div>
+
+          <button
+            type="button"
+            @click="cerrarDetalleMaterialIa"
+            title="Cerrar"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition hover:bg-white/25"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="max-h-[75vh] space-y-5 overflow-y-auto p-6 text-xs">
+          <!-- Bloque: Qué analizó e indexó la IA -->
+          <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-[11px] font-black uppercase tracking-wider text-emerald-900">
+                Análisis que la IA extrajo de este contenido
+              </p>
+              <span class="rounded-full bg-emerald-600 px-3 py-0.5 text-[10px] font-black text-white">
+                {{ analisisIaMaterialAbierto.palabras }} palabras indexadas
+              </span>
+            </div>
+
+            <div v-if="analisisIaMaterialAbierto.clavesDetectadas.length > 0">
+              <p class="mb-1.5 text-[11px] font-bold text-emerald-950">Conceptos y palabras clave detectadas:</p>
+              <div class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="clave in analisisIaMaterialAbierto.clavesDetectadas"
+                  :key="clave"
+                  class="rounded-full border border-emerald-300 bg-white px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800"
+                >
+                  #{{ clave }}
+                </span>
+              </div>
+            </div>
+
+            <div v-if="analisisIaMaterialAbierto.puntosClave.length > 0">
+              <p class="mb-1.5 text-[11px] font-bold text-emerald-950">Puntos principales que usará la IA (Chat y Juegos):</p>
+              <ul class="space-y-1.5 text-[11.5px] text-slate-700">
+                <li
+                  v-for="(punto, idx) in analisisIaMaterialAbierto.puntosClave"
+                  :key="idx"
+                  class="flex items-start gap-2 rounded-xl bg-white/90 px-3 py-2 border border-emerald-100"
+                >
+                  <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-black text-white">
+                    {{ idx + 1 }}
+                  </span>
+                  <span>{{ punto }}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Vista previa de archivo adjunto (Imagen o PDF) -->
+          <div v-if="materialDetalleAbierto.tipo_recurso === 'imagen' && materialDetalleAbierto.archivo_base64" class="space-y-2">
+            <p class="text-[11px] font-black uppercase tracking-wider text-slate-500">Imagen adjunta</p>
+            <img
+              :src="materialDetalleAbierto.archivo_base64"
+              :alt="materialDetalleAbierto.titulo_documento"
+              class="max-h-72 w-full rounded-2xl border border-slate-200 bg-slate-50 object-contain p-2"
+            />
+          </div>
+
+          <div v-else-if="materialDetalleAbierto.tipo_recurso === 'pdf' && materialDetalleAbierto.archivo_base64" class="space-y-2">
+            <div class="flex items-center justify-between">
+              <p class="text-[11px] font-black uppercase tracking-wider text-slate-500">Documento PDF adjunto</p>
+              <a
+                :href="materialDetalleAbierto.archivo_base64"
+                :download="materialDetalleAbierto.nombre_archivo || `${materialDetalleAbierto.titulo_documento}.pdf`"
+                class="rounded-full bg-[#26287A] px-3.5 py-1 text-[11px] font-black text-white hover:bg-[#1d2063]"
+              >
+                Descargar PDF
+              </a>
+            </div>
+            <iframe
+              :src="blobUrlPdfActivo || materialDetalleAbierto.archivo_base64"
+              class="h-[520px] w-full rounded-2xl border border-slate-200 bg-slate-100"
+              title="Vista previa PDF"
+            ></iframe>
+          </div>
+
+          <!-- Contenido completo leído por la IA -->
+          <div class="space-y-1.5">
+            <p class="text-[11px] font-black uppercase tracking-wider text-slate-500">
+              Contenido completo almacenado para la IA
+            </p>
+            <div class="max-h-60 overflow-y-auto whitespace-pre-line rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
+              {{ materialDetalleAbierto.contenido_texto }}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 </template>

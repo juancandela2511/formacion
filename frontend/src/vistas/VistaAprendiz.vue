@@ -36,7 +36,9 @@ const {
   seccionFormadorActiva,
   cambiarSeccionFormador,
   establecerQuizEnCurso,
+  actualizarRolUsuarioActual,
 } = usarSesionUsuario()
+const mensajeAscensoColaborador = ref<string>('')
 const diaOrganigramaElegido = ref<number>(1)
 const cantidadElegida = ref<number>(5)
 const modoEvaluacionFinal = ref<boolean>(false)
@@ -52,6 +54,9 @@ const cuestionarioBloqueadoPorCamara = ref<boolean>(false)
 const personasFrenteAPantalla = ref<number>(1)
 const motivoBloqueoCamara = ref<string>('')
 const verTablaPlan12Dias = ref<boolean>(false)
+const mensajeReinicioPorFoco = ref<string>('')
+const proteccionFocoActiva = ref<boolean>(false)
+let timerActivarProteccionFoco: ReturnType<typeof setTimeout> | null = null
 
 type PestanaAprendiz =
   | 'publicaciones'
@@ -119,12 +124,70 @@ watch(
   tieneQuizActivoSinTerminar,
   (activo) => {
     establecerQuizEnCurso(activo)
+    if (timerActivarProteccionFoco) {
+      clearTimeout(timerActivarProteccionFoco)
+      timerActivarProteccionFoco = null
+    }
+    if (activo) {
+      // Pequeño margen inicial para que el permiso de cámara o transición a pantalla completa no dispare falso positivo
+      timerActivarProteccionFoco = setTimeout(() => {
+        if (tieneQuizActivoSinTerminar.value) {
+          proteccionFocoActiva.value = true
+        }
+      }, 1500)
+    } else {
+      proteccionFocoActiva.value = false
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {})
+      }
+    }
   },
   { immediate: true },
 )
 
+function reiniciarEvaluacionPorCambioPestana(motivo: string): void {
+  if (!tieneQuizActivoSinTerminar.value || !proteccionFocoActiva.value) return
+  proteccionFocoActiva.value = false
+  preguntasQuiz.value = []
+  indicePreguntaActual.value = 0
+  cuestionarioBloqueadoPorCamara.value = false
+  establecerQuizEnCurso(false)
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {})
+  }
+  mensajeReinicioPorFoco.value = motivo
+}
+
+function alCambiarVisibilidadPestana(): void {
+  if (document.hidden && tieneQuizActivoSinTerminar.value && proteccionFocoActiva.value) {
+    reiniciarEvaluacionPorCambioPestana(
+      'Evaluación reiniciada: cambiaste de pestaña o minimizaste la ventana durante la prueba. Para presentar la evaluación debes permanecer en esta pantalla sin ventanas en segundo plano.',
+    )
+  }
+}
+
+function alPerderFocoVentana(): void {
+  if (tieneQuizActivoSinTerminar.value && proteccionFocoActiva.value) {
+    reiniciarEvaluacionPorCambioPestana(
+      'Evaluación reiniciada: saliste de la ventana del examen o abriste otra aplicación en segundo plano. Mantén esta pantalla activa durante toda la prueba.',
+    )
+  }
+}
+
+function alSalirPantallaCompleta(): void {
+  if (!document.fullscreenElement && tieneQuizActivoSinTerminar.value && proteccionFocoActiva.value) {
+    reiniciarEvaluacionPorCambioPestana(
+      'Evaluación reiniciada: saliste del modo pantalla completa durante la prueba.',
+    )
+  }
+}
+
 onBeforeUnmount(() => {
   establecerQuizEnCurso(false)
+  if (timerActivarProteccionFoco) clearTimeout(timerActivarProteccionFoco)
+  document.removeEventListener('visibilitychange', alCambiarVisibilidadPestana)
+  window.removeEventListener('blur', alPerderFocoVentana)
+  document.removeEventListener('fullscreenchange', alSalirPantallaCompleta)
 })
 
 async function cargarMisMetricas(): Promise<void> {
@@ -149,9 +212,14 @@ async function cargarMisMetricas(): Promise<void> {
 async function iniciarQuiz(esFinal: boolean): Promise<void> {
   if (!usuarioActual.value) return
   mensajeError.value = ''
+  mensajeReinicioPorFoco.value = ''
   modoEvaluacionFinal.value = esFinal
   generandoQuiz.value = true
   try {
+    // Activar pantalla completa para evitar ventanas o pestañas en segundo plano
+    if (document.documentElement?.requestFullscreen && !document.fullscreenElement) {
+      await document.documentElement.requestFullscreen().catch(() => {})
+    }
     const cantidad = esFinal ? Math.max(6, cantidadElegida.value) : cantidadElegida.value
     preguntasQuiz.value = await clienteApi.generarQuizAdaptativo(usuarioActual.value.id, cantidad, {
       dia_organigrama: esFinal ? undefined : diaOrganigramaElegido.value,
@@ -186,6 +254,11 @@ async function registrarRespuestaAprendiz(datos: { preguntaId: number; indiceEle
       tiempo_segundos: datos.tiempoSegundos,
     })
     preguntasQuiz.value[indicePreguntaActual.value] = actualizada
+    if (actualizada.ascendido_a_colaborador || actualizada.nuevo_rol === 'colaborador') {
+      actualizarRolUsuarioActual('colaborador')
+      const nota = actualizada.porcentaje_evaluacion_final_sesion
+      mensajeAscensoColaborador.value = `¡Felicitaciones! Aprobaste la Evaluación Final${nota !== null && nota !== undefined ? ` con ${nota}%` : ''} y tu rol cambió automáticamente de Practicante a Colaborador.`
+    }
     await cargarMisMetricas()
   } catch (e) {
     mensajeError.value = e instanceof Error ? e.message : 'Error al guardar respuesta.'
@@ -194,7 +267,12 @@ async function registrarRespuestaAprendiz(datos: { preguntaId: number; indiceEle
   }
 }
 
-onMounted(() => cargarMisMetricas())
+onMounted(() => {
+  cargarMisMetricas()
+  document.addEventListener('visibilitychange', alCambiarVisibilidadPestana)
+  window.addEventListener('blur', alPerderFocoVentana)
+  document.addEventListener('fullscreenchange', alSalirPantallaCompleta)
+})
 </script>
 
 <!-- [BLOQUE 4 - EXPORTACIÓN / INTERFAZ]:
@@ -206,6 +284,26 @@ Aquí pintamos el apartado del Practicante organizado en 5 módulos separados:
   5. Mi Progreso y Afinidad -->
 <template>
   <main class="mx-auto w-full max-w-[1840px] space-y-6 px-4 py-6 sm:px-8 lg:px-12">
+    <!-- ALERTA DE REINICIO AUTOMÁTICO POR CAMBIO DE PESTAÑA / SEGUNDO PLANO -->
+    <div
+      v-if="mensajeReinicioPorFoco"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-[1.75rem] border-2 border-rose-400 bg-rose-50 px-5 py-3.5 text-xs font-extrabold text-rose-900 shadow-sm"
+    >
+      <div class="flex items-center gap-2.5">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-600 text-white">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </span>
+        <span>{{ mensajeReinicioPorFoco }}</span>
+      </div>
+      <button
+        type="button"
+        @click="mensajeReinicioPorFoco = ''"
+        class="rounded-full bg-rose-200 px-3 py-1 text-[11px] font-black text-rose-950 hover:bg-rose-300"
+      >
+        Entendido
+      </button>
+    </div>
+
     <!-- APARTADO CHAT CON IA RETROALIMENTADA (Deshabilitado si resuelve un quiz) -->
     <ModuloChatTutorIa v-if="seccionFormadorActiva === 'chat_ia' && !tieneQuizActivoSinTerminar" />
 
@@ -217,7 +315,7 @@ Aquí pintamos el apartado del Practicante organizado en 5 módulos separados:
         class="flex flex-wrap items-center justify-between gap-3 rounded-[2rem] border border-slate-200/90 bg-white p-3 shadow-sm"
       >
         <div class="flex flex-wrap items-center gap-2">
-          <!-- 0. Muro de Publicaciones (Estilo Red Social) -->
+          <!-- 0. Visualización del Contenido Estructurado -->
           <button
             type="button"
             @click="cambiarPestanaAprendiz('publicaciones')"
@@ -228,8 +326,8 @@ Aquí pintamos el apartado del Practicante organizado en 5 módulos separados:
                 : 'bg-slate-50 text-slate-700 hover:bg-indigo-50 hover:text-indigo-900'
             "
           >
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            <span>Publicaciones</span>
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Contenido Estructurado</span>
           </button>
 
           <!-- 1. Material de retroalimentación y enlaces -->
@@ -648,6 +746,15 @@ Aquí pintamos el apartado del Practicante organizado en 5 módulos separados:
                 <span class="inline-flex items-center gap-1 rounded-full bg-emerald-200 px-3.5 py-1 text-emerald-950">{{ aciertosDeLaSesion.length }} Bien</span>
                 <span class="inline-flex items-center gap-1 rounded-full bg-rose-200 px-3.5 py-1 text-rose-950">{{ fallosDeLaSesion.length }} Mal</span>
               </div>
+            </div>
+            <div
+              v-if="mensajeAscensoColaborador"
+              class="mt-4 flex items-center gap-3 rounded-2xl border border-teal-300 bg-teal-50 p-4 text-xs font-extrabold text-teal-900 shadow-xs"
+            >
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-600 text-white">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
+              </span>
+              <span>{{ mensajeAscensoColaborador }}</span>
             </div>
             <div v-if="fallosDeLaSesion.length" class="mt-3 space-y-2">
               <div v-for="fallo in fallosDeLaSesion" :key="fallo.id" class="rounded-2xl border border-rose-200 bg-white p-3.5 text-xs">

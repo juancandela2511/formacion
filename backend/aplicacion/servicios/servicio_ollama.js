@@ -18,6 +18,7 @@
 // La primera línea ejecutiva (`import { ajustes } ...`) importa la configuración de Ollama.
 import { ajustes } from '../configuracion/ajustes.js'
 import { validarPreguntaOllamaJSON } from '../esquemas/quiz.js'
+import { generarJsonIaUnificado, generarTextoIaUnificado } from './proveedor_ia.js'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí definimos el prompt de sistema que exige JSON estructurado y estricta fidelidad al material sin alucinaciones.
@@ -154,20 +155,15 @@ function construirPreguntaRespaldo({ nombre_area, habilidades_clave, tema_especi
 
 export async function generarPreguntaConOllama(datos) {
   const modalidad = elegirModalidadInteractiva(datos.numero_orden || 1)
-  const prompt = `${INSTRUCCION_SISTEMA_OLLAMA}\nDÍA: ${datos.dia_organigrama || 1}\nMODALIDAD: ${modalidad}\nÁREA: ${datos.nombre_area}\nTEMA: ${datos.tema_especifico}\nMATERIAL:\n${datos.contenido_texto}`
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 45000)
+  const prompt = `${INSTRUCCION_SISTEMA_OLLAMA}\nDÍA: ${datos.dia_organigrama || 1}\nMODALIDAD: ${modalidad}\nÁREA: ${datos.nombre_area}\nTEMA: ${datos.tema_especifico}\nMATERIAL:\n${String(datos.contenido_texto || '').slice(0, 6000)}`
 
   try {
-    const resp = await fetch(`${ajustes.URL_OLLAMA}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({ model: ajustes.MODELO_OLLAMA, prompt, stream: false, format: 'json', options: { temperature: 0.35 } }),
+    const { datos: jsonDatos } = await generarJsonIaUnificado({
+      prompt,
+      temperature: 0.3,
+      timeoutMs: 45000,
     })
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-    const json = await resp.json()
-    const validada = equilibrarPreguntaQuiz(validarPreguntaOllamaJSON(JSON.parse(json.response || '{}')))
+    const validada = equilibrarPreguntaQuiz(validarPreguntaOllamaJSON(jsonDatos || {}))
     return {
       ...validada,
       tipo_interaccion: modalidad,
@@ -182,8 +178,6 @@ export async function generarPreguntaConOllama(datos) {
     }
   } catch {
     return construirPreguntaRespaldo(datos)
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -364,58 +358,48 @@ export async function conversarConTutorIaOllama({
   const bloqueConocimiento = seleccionFinal
     .map(
       (m) =>
-        `FUENTE: ${m.titulo_documento} (Área: ${m.nombre_area} · Día ${m.dia_organigrama} · Tema: ${m.tema_especifico})\nCONTENIDO EXACTO:\n${String(m.contenido_texto || '').slice(0, 1400)}`,
+        `FUENTE: ${m.titulo_documento} (Área: ${m.es_transversal ? 'General' : m.nombre_area} · ${Number(m.dia_organigrama || 0) > 0 ? `Día ${m.dia_organigrama}` : 'General'} · Tema: ${m.tema_especifico})\nCONTENIDO EXACTO:\n${String(m.contenido_texto || '').slice(0, 24000)}`,
     )
     .join('\n\n---\n\n')
 
   const historialTexto = Array.isArray(historial_mensajes)
     ? historial_mensajes
-        .slice(-4)
+        .slice(-6)
         .map((h) => `${h.emisor === 'ia' ? 'IA' : primerNombre}: ${h.texto}`)
         .join('\n')
     : ''
 
   const promptChat = `
-Eres un asistente técnico corporativo de precisión absoluta. Respondes a ${primerNombre}.
+Eres un asistente técnico directo y preciso. Respondes a ${primerNombre}.
 REGLAS INQUEBRANTABLES:
-1. VE DIRECTO AL GRANO: sin saludos largos, sin relleno, sin frases genéricas ni preguntas innecesarias al final.
-2. RESPONDE CON DATOS EXACTOS: usa viñetas concretas, pasos exactos, nombres de procesos o cifras que estén literalmente en las FUENTES abajo.
-3. CERO INVENCIÓN: si la pregunta (o una parte puntual de la pregunta) NO está respondida en las FUENTES abajo, dilo explícitamente: "No tengo información subida sobre ese punto específico." NUNCA supongas ni agregues conocimiento externo.
-4. Indica al final en una sola línea qué documento y día respalda tu respuesta.
+1. SÉ 100% DIRECTO: ve de inmediato a la respuesta exacta de lo que te preguntaron. CERO saludos, CERO introducciones tipo "¡Claro! Según el documento...", CERO frases de relleno y CERO preguntas de cierre al final.
+2. RESPONDE SOLO LO QUE TE PREGUNTAN:
+   - Si te piden una lista o sección (ej: estados transitorios, pasos, requisitos), enumera únicamente los elementos de esa sección con viñetas claras y su explicación literal si aparece.
+   - Si te preguntan por un solo concepto o estado (ej: qué es Incidencia o Asignada), responde únicamente con la definición exacta de ese punto en 1 o 2 líneas.
+3. CERO INVENCIÓN: usa ÚNICAMENTE la información presente en las FUENTES VERIFICADAS abajo. Si no está en las fuentes, responde únicamente: "No hay información subida sobre ese punto."
 
 FUENTES VERIFICADAS DEL SISTEMA:
 ${bloqueConocimiento}
 
-${historialTexto ? `CONTEXTO PREVIO:\n${historialTexto}\n` : ''}
-PREGUNTA EXACTA:
+${historialTexto ? `HISTORIAL RECIENTE:\n${historialTexto}\n` : ''}
+PREGUNTA:
 ${preguntaLimpia}
 `.trim()
 
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), 45000)
-
   try {
-    const resp = await fetch(`${ajustes.URL_OLLAMA}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        model: ajustes.MODELO_OLLAMA,
-        prompt: promptChat,
-        stream: false,
-        options: { temperature: 0.15 },
-      }),
+    const { texto: respIa, motor } = await generarTextoIaUnificado({
+      prompt: promptChat,
+      temperature: 0.15,
+      timeoutMs: 45000,
     })
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-    const json = await resp.json()
-    const textoRespuesta = String(json.response || '')
+    const textoRespuesta = String(respIa || '')
       .replace(/\s*\((Formador|Supervisor|Coordinador|Aprendiz|Practicante)\)/gi, '')
       .trim()
-    if (!textoRespuesta) throw new Error('Respuesta vacía de Ollama')
+    if (!textoRespuesta) throw new Error('Respuesta vacía de IA')
 
     return {
       respuesta: textoRespuesta,
-      motor_ia: `Ollama (${ajustes.MODELO_OLLAMA}) · Modo Preciso`,
+      motor_ia: `${motor} · Modo Directo`,
       total_documentos_consultados: seleccionFinal.length,
       fuentes: fuentesUsadas,
     }
@@ -425,9 +409,8 @@ ${preguntaLimpia}
       palabrasClave,
       seleccionFinal,
       fuentesUsadas,
+      historialMensajes: historial_mensajes,
     })
-  } finally {
-    clearTimeout(timer)
   }
 }
 
@@ -436,41 +419,128 @@ function construirRespuestaTutorLocal({
   palabrasClave = [],
   seleccionFinal = [],
   fuentesUsadas = [],
+  historialMensajes = [],
 }) {
   if (!seleccionFinal.length) {
     return {
-      respuesta: `No encontré material subido que responda a «${preguntaLimpia}». Sube un documento sobre ese tema para poder consultarlo.`,
+      respuesta: `No hay información subida sobre «${preguntaLimpia}».`,
       motor_ia: 'Control Estricto Anti-Invención',
       total_documentos_consultados: 0,
       fuentes: [],
     }
   }
 
-  const bloquesDirectos = seleccionFinal.slice(0, 2).map((mat) => {
-    const textoLimpio = String(mat.contenido_texto || '')
-      .replace(/^\[[^\]]+\]:\s*/g, '')
-      .trim()
-    const oraciones = textoLimpio
-      .split(/(?<=[.!?\n])\s+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 10)
+  const textoHistorialReciente = Array.isArray(historialMensajes)
+    ? historialMensajes
+        .slice(-2)
+        .map((h) => String(h.texto || ''))
+        .join(' ')
+    : ''
 
-    const oracionesCoincidentes = oraciones.filter((or) => {
-      const n = normalizarTextoBuscador(or)
-      return palabrasClave.some((p) => n.includes(p))
-    })
+  const mat = seleccionFinal[0]
+  const textoLimpio = String(mat.contenido_texto || '')
+    .replace(/^\[[^\]]+\]:\s*/g, '')
+    .trim()
 
-    const extracto =
-      oracionesCoincidentes.length > 0
-        ? oracionesCoincidentes.slice(0, 4).map((o) => `• ${o}`).join('\n')
-        : oraciones.slice(0, 3).map((o) => `• ${o}`).join('\n')
+  // Separar en bloques/tarjetas reales (doble salto) y también tener líneas individuales
+  const bloques = textoLimpio
+    .split(/\r?\n\s*\r?\n+/)
+    .map((b) =>
+      b
+        .split(/\r?\n+/)
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean),
+    )
+    .filter((b) => b.length > 0)
 
-    return `${mat.titulo_documento} (Día ${mat.dia_organigrama} · ${mat.nombre_area} · Tema: ${mat.tema_especifico}):\n${extracto || textoLimpio.slice(0, 350)}`
-  })
+  const tituloNorm = normalizarTextoBuscador(mat.titulo_documento || '')
+  const palabrasEspecificas = palabrasClave.filter((p) => !tituloNorm.includes(p))
+  const palabrasPrioritarias =
+    palabrasEspecificas.length > 0 ? palabrasEspecificas : palabrasClave
+
+  // 1. Buscar si la pregunta apunta a un bloque/tarjeta o a una sección específica
+  let indiceBloqueMejor = -1
+  let mejorPuntajeBloque = 0
+  for (let i = 0; i < bloques.length; i += 1) {
+    const primeraLineaNorm = normalizarTextoBuscador(bloques[i][0] || '')
+    const todoBloqueNorm = normalizarTextoBuscador(bloques[i].join(' '))
+    let pts = 0
+    for (const pal of palabrasPrioritarias) {
+      if (primeraLineaNorm.includes(pal)) pts += 6
+      else if (todoBloqueNorm.includes(pal)) pts += 3
+    }
+    for (const pal of palabrasClave) {
+      if (todoBloqueNorm.includes(pal)) pts += 1
+    }
+    if (pts > mejorPuntajeBloque) {
+      mejorPuntajeBloque = pts
+      indiceBloqueMejor = i
+    }
+  }
+
+  const esEncabezadoSeccion = (arrLineas) => {
+    const unido = arrLineas.join(' ').trim()
+    return (
+      arrLineas.length <= 2 &&
+      unido.length <= 45 &&
+      !/[.!?]$/.test(unido) &&
+      (/^(estados|seccion|sección|modulo|módulo|paso|fase|tipo|tipos|categor)/i.test(unido) ||
+        arrLineas.length === 2)
+    )
+  }
+
+  const formatearBloque = (arrLineas) => {
+    if (arrLineas.length === 1) return `• ${arrLineas[0]}`
+    const [cab, ...resto] = arrLineas
+    return `• ${cab}: ${resto.join(' ')}`
+  }
+
+  let salidaLineas = []
+
+  if (indiceBloqueMejor >= 0) {
+    const bloqueHit = bloques[indiceBloqueMejor]
+    const pareceSeccion =
+      esEncabezadoSeccion(bloqueHit) ||
+      /cuales|cuáles|lista|todos|menciona|dime los|que estados|qué estados/i.test(preguntaLimpia)
+
+    if (pareceSeccion && indiceBloqueMejor < bloques.length - 1) {
+      // Capturar TODAS las tarjetas/bloques que pertenecen a esa sección hasta el siguiente encabezado de sección
+      const tituloSeccion = bloqueHit.join(' ')
+      salidaLineas.push(tituloSeccion)
+      for (let j = indiceBloqueMejor + 1; j < bloques.length; j += 1) {
+        const b = bloques[j]
+        const textoB = b.join(' ')
+        // Detener cuando inicia otra sección distinta o frase de cierre
+        if (
+          /^(estados\s+(iniciales|transitorios|finales)|¡ya conoces)/i.test(textoB) &&
+          !palabrasPrioritarias.some((p) => normalizarTextoBuscador(textoB).includes(p))
+        ) {
+          break
+        }
+        salidaLineas.push(formatearBloque(b))
+        if (salidaLineas.length >= 40) break
+      }
+    } else {
+      // Pregunta puntual por un solo elemento/estado -> responder únicamente con ese bloque
+      salidaLineas.push(formatearBloque(bloqueHit))
+    }
+  } else if (textoHistorialReciente) {
+    const palsHist = normalizarTextoBuscador(textoHistorialReciente)
+      .split(/\s+/)
+      .filter((p) => p.length >= 4)
+    const coincidentes = bloques.filter((b) =>
+      palsHist.some((p) => normalizarTextoBuscador(b.join(' ')).includes(p)),
+    )
+    salidaLineas = coincidentes.slice(0, 20).map(formatearBloque)
+  }
+
+  if (salidaLineas.length === 0) {
+    salidaLineas = bloques.slice(0, 25).map(formatearBloque)
+  }
 
   return {
-    respuesta: bloquesDirectos.join('\n\n'),
-    motor_ia: 'Extractor Directo de Material (Sin Invención)',
+    respuesta: salidaLineas.join('\n'),
+    motor_ia: 'Tutor IA Directo (Sin Relleno)',
     total_documentos_consultados: seleccionFinal.length,
     fuentes: fuentesUsadas,
   }

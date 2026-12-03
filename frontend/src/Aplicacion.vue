@@ -64,9 +64,6 @@ const { esModoAppPc } = usarInstaladorAppPc()
           <VistaAprendiz v-else />
         </div>
       </div>
-
-      <!-- Panel fijo superior derecho para notificaciones pendientes (no se cierra hasta confirmar leído) -->
-      <PanelNotificacionesEscritorio />
     </template>
 
     <!-- Modal de instalación segura para Windows (sin alertas de antivirus) -->

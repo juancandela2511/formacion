@@ -165,11 +165,13 @@ CREATE TABLE IF NOT EXISTS publicaciones_muro (
   audiencia_area VARCHAR(120) NOT NULL DEFAULT '',
   audiencia_tema VARCHAR(180) NOT NULL DEFAULT '',
   audiencia_personas_json TEXT NOT NULL DEFAULT '[]',
+  audiencia_roles_json TEXT NOT NULL DEFAULT '[]',
   creado_por VARCHAR(120) NOT NULL DEFAULT 'Formador',
   fecha_publicacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 ALTER TABLE publicaciones_muro ADD COLUMN IF NOT EXISTS categoria_notificacion VARCHAR(40) NOT NULL DEFAULT 'publicacion';
+ALTER TABLE publicaciones_muro ADD COLUMN IF NOT EXISTS audiencia_roles_json TEXT NOT NULL DEFAULT '[]';
 
 CREATE TABLE IF NOT EXISTS eventos_notificacion (
   id SERIAL PRIMARY KEY,
@@ -182,9 +184,12 @@ CREATE TABLE IF NOT EXISTS eventos_notificacion (
   audiencia_dia INTEGER,
   audiencia_area VARCHAR(120) NOT NULL DEFAULT '',
   audiencia_personas_json TEXT NOT NULL DEFAULT '[]',
+  audiencia_roles_json TEXT NOT NULL DEFAULT '[]',
   creado_por VARCHAR(120) NOT NULL DEFAULT 'Formador',
   fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE eventos_notificacion ADD COLUMN IF NOT EXISTS audiencia_roles_json TEXT NOT NULL DEFAULT '[]';
 
 CREATE TABLE IF NOT EXISTS confirmaciones_lectura_publicacion (
   id SERIAL PRIMARY KEY,
@@ -795,6 +800,12 @@ export async function listarPublicacionesMuro() {
       } catch {
         personas = []
       }
+      let rolesDestino = []
+      try {
+        rolesDestino = JSON.parse(f.audiencia_roles_json || '[]')
+      } catch {
+        rolesDestino = []
+      }
       return {
         id: Number(f.id),
         titulo: f.titulo || '',
@@ -810,6 +821,7 @@ export async function listarPublicacionesMuro() {
         audiencia_area: f.audiencia_area || '',
         audiencia_tema: f.audiencia_tema || '',
         audiencia_personas: Array.isArray(personas) ? personas : [],
+        audiencia_roles: Array.isArray(rolesDestino) ? rolesDestino : [],
         creado_por: f.creado_por || 'Formador',
         fecha_publicacion: f.fecha_publicacion,
       }
@@ -820,6 +832,7 @@ export async function listarPublicacionesMuro() {
     .map((p) => ({
       ...p,
       categoria_notificacion: p.categoria_notificacion || 'publicacion',
+      audiencia_roles: Array.isArray(p.audiencia_roles) ? p.audiencia_roles : [],
     }))
     .sort((a, b) => Number(b.id) - Number(a.id))
 }
@@ -836,6 +849,9 @@ export async function insertarPublicacionMuro(datos = {}) {
   const personas = Array.isArray(datos.audiencia_personas)
     ? datos.audiencia_personas.map((p) => String(p).trim()).filter(Boolean)
     : []
+  const rolesDestino = Array.isArray(datos.audiencia_roles)
+    ? datos.audiencia_roles.map((r) => String(r).trim().toLowerCase()).filter(Boolean)
+    : []
   const audienciaDia = datos.audiencia_dia ? Number(datos.audiencia_dia) : null
   const refId = datos.referencia_id ? Number(datos.referencia_id) : null
   const categoriaNotif = normalizarCategoriaNotificacion(datos.categoria_notificacion)
@@ -843,8 +859,8 @@ export async function insertarPublicacionMuro(datos = {}) {
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
       `INSERT INTO publicaciones_muro
-       (titulo, texto, categoria_notificacion, imagen_base64, nombre_imagen, tipo_adjunto, referencia_id, referencia_titulo, audiencia_tipo, audiencia_dia, audiencia_area, audiencia_tema, audiencia_personas_json, creado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+       (titulo, texto, categoria_notificacion, imagen_base64, nombre_imagen, tipo_adjunto, referencia_id, referencia_titulo, audiencia_tipo, audiencia_dia, audiencia_area, audiencia_tema, audiencia_personas_json, audiencia_roles_json, creado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
       [
         String(datos.titulo || '').trim(),
         String(datos.texto || '').trim(),
@@ -859,6 +875,7 @@ export async function insertarPublicacionMuro(datos = {}) {
         String(datos.audiencia_area || '').trim(),
         String(datos.audiencia_tema || '').trim(),
         JSON.stringify(personas),
+        JSON.stringify(rolesDestino),
         String(datos.creado_por || 'Formador').trim(),
       ],
     )
@@ -878,6 +895,7 @@ export async function insertarPublicacionMuro(datos = {}) {
       audiencia_area: f.audiencia_area || '',
       audiencia_tema: f.audiencia_tema || '',
       audiencia_personas: personas,
+      audiencia_roles: rolesDestino,
       creado_por: f.creado_por || 'Formador',
       fecha_publicacion: f.fecha_publicacion,
     }
@@ -906,6 +924,7 @@ export async function insertarPublicacionMuro(datos = {}) {
     audiencia_area: String(datos.audiencia_area || '').trim(),
     audiencia_tema: String(datos.audiencia_tema || '').trim(),
     audiencia_personas: personas,
+    audiencia_roles: rolesDestino,
     creado_por: String(datos.creado_por || 'Formador').trim(),
     fecha_publicacion: new Date().toISOString(),
   }
@@ -990,14 +1009,17 @@ export async function insertarEventoNotificacion(datos = {}) {
   const personas = Array.isArray(datos.audiencia_personas)
     ? datos.audiencia_personas.map((p) => String(p).trim()).filter(Boolean)
     : []
+  const rolesDestino = Array.isArray(datos.audiencia_roles)
+    ? datos.audiencia_roles.map((r) => String(r).trim().toLowerCase()).filter(Boolean)
+    : []
   const audienciaDia = datos.audiencia_dia ? Number(datos.audiencia_dia) : null
   const refId = datos.referencia_id ? Number(datos.referencia_id) : null
 
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
       `INSERT INTO eventos_notificacion
-       (categoria_notificacion, titulo, texto, tipo_origen, referencia_id, audiencia_tipo, audiencia_dia, audiencia_area, audiencia_personas_json, creado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+       (categoria_notificacion, titulo, texto, tipo_origen, referencia_id, audiencia_tipo, audiencia_dia, audiencia_area, audiencia_personas_json, audiencia_roles_json, creado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
       [
         categoria,
         String(datos.titulo || 'Nuevo contenido actualizado').trim(),
@@ -1008,6 +1030,7 @@ export async function insertarEventoNotificacion(datos = {}) {
         audienciaDia,
         String(datos.audiencia_area || '').trim(),
         JSON.stringify(personas),
+        JSON.stringify(rolesDestino),
         String(datos.creado_por || 'Formador').trim(),
       ],
     )
@@ -1023,6 +1046,7 @@ export async function insertarEventoNotificacion(datos = {}) {
       audiencia_dia: f.audiencia_dia ? Number(f.audiencia_dia) : null,
       audiencia_area: f.audiencia_area || '',
       audiencia_personas: personas,
+      audiencia_roles: rolesDestino,
       creado_por: f.creado_por || 'Formador',
       fecha_creacion: f.fecha_creacion,
     }
@@ -1047,6 +1071,7 @@ export async function insertarEventoNotificacion(datos = {}) {
     audiencia_dia: audienciaDia,
     audiencia_area: String(datos.audiencia_area || '').trim(),
     audiencia_personas: personas,
+    audiencia_roles: rolesDestino,
     creado_por: String(datos.creado_por || 'Formador').trim(),
     fecha_creacion: new Date().toISOString(),
   }
@@ -1064,6 +1089,12 @@ export async function listarEventosNotificacion() {
       } catch {
         personas = []
       }
+      let rolesDestino = []
+      try {
+        rolesDestino = JSON.parse(f.audiencia_roles_json || '[]')
+      } catch {
+        rolesDestino = []
+      }
       return {
         id: Number(f.id),
         categoria_notificacion: f.categoria_notificacion || 'contenido_actualizado',
@@ -1075,13 +1106,19 @@ export async function listarEventosNotificacion() {
         audiencia_dia: f.audiencia_dia ? Number(f.audiencia_dia) : null,
         audiencia_area: f.audiencia_area || '',
         audiencia_personas: Array.isArray(personas) ? personas : [],
+        audiencia_roles: Array.isArray(rolesDestino) ? rolesDestino : [],
         creado_por: f.creado_por || 'Formador',
         fecha_creacion: f.fecha_creacion,
       }
     })
   }
   const lista = estadoConexionBd.memoria.eventos_notificacion || []
-  return [...lista].sort((a, b) => Number(b.id) - Number(a.id))
+  return [...lista]
+    .map((e) => ({
+      ...e,
+      audiencia_roles: Array.isArray(e.audiencia_roles) ? e.audiencia_roles : [],
+    }))
+    .sort((a, b) => Number(b.id) - Number(a.id))
 }
 
 export async function listarNotificacionesUnificadas() {
@@ -1113,6 +1150,7 @@ export async function listarNotificacionesUnificadas() {
       audiencia_dia: p.audiencia_dia ? Number(p.audiencia_dia) : null,
       audiencia_area: p.audiencia_area || '',
       audiencia_personas: Array.isArray(p.audiencia_personas) ? p.audiencia_personas : [],
+      audiencia_roles: Array.isArray(p.audiencia_roles) ? p.audiencia_roles : [],
       creado_por: p.creado_por || 'Formador',
       fecha: p.fecha_publicacion,
     }
@@ -1136,6 +1174,7 @@ export async function listarNotificacionesUnificadas() {
       audiencia_dia: e.audiencia_dia ? Number(e.audiencia_dia) : null,
       audiencia_area: e.audiencia_area || '',
       audiencia_personas: Array.isArray(e.audiencia_personas) ? e.audiencia_personas : [],
+      audiencia_roles: Array.isArray(e.audiencia_roles) ? e.audiencia_roles : [],
       creado_por: e.creado_por || 'Formador',
       fecha: e.fecha_creacion,
     }))

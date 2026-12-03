@@ -12,7 +12,7 @@
 // [BLOQUE 1 - IMPORTACIONES / TIPOS BASE DE ROLES]:
 // Aquí declaramos el tipo unión que representa los 4 roles empresariales.
 // La primera línea ejecutiva (`export type RolUsuario = ...`) restringe los roles.
-export type RolUsuario = 'supervisor' | 'coordinador' | 'formador' | 'aprendiz'
+export type RolUsuario = 'supervisor' | 'coordinador' | 'formador' | 'aprendiz' | 'colaborador'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS DE AUTENTICACIÓN Y USUARIOS]:
 // Aquí estructuramos cómo luce un usuario autenticado y las peticiones de alta.
@@ -197,6 +197,7 @@ export interface PublicacionMuro {
   audiencia_area?: string
   audiencia_tema?: string
   audiencia_personas: string[]
+  audiencia_roles?: string[]
   creado_por: string
   fecha_publicacion: string
 }
@@ -231,8 +232,11 @@ export interface ItemVisualizacionPublicacion {
   audiencia_dia?: number | null
   audiencia_area?: string
   audiencia_personas: string[]
+  audiencia_roles?: string[]
   creado_por: string
   fecha: string
+  confirmada?: boolean
+  fecha_confirmacion?: string | null
   confirmados: ConfirmacionLecturaUsuario[]
   pendientes: DestinatarioPendienteLectura[]
   total_confirmados: number
@@ -366,6 +370,9 @@ export interface PreguntaQuiz {
   indice_elegido: number | null
   es_correcta: boolean | null
   explicacion_refuerzo: string | null
+  ascendido_a_colaborador?: boolean
+  nuevo_rol?: RolUsuario | null
+  porcentaje_evaluacion_final_sesion?: number | null
 }
 
 // [BLOQUE 4 - EXPORTACIÓN / INTERFAZ DE MÉTRICAS E INFORMES ESPAÑA]:

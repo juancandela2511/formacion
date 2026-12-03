@@ -28,6 +28,7 @@ import type {
 } from '../tipos/modelos'
 import MotorJuegosClasicos from './MotorJuegosClasicos.vue'
 import ReproductorVideoCapsula from './ReproductorVideoCapsula.vue'
+import SelectorDestinatariosNotificacion from './SelectorDestinatariosNotificacion.vue'
 
 const props = defineProps<{
   areas: AreaCapacitacion[]
@@ -43,6 +44,8 @@ const { usuarioActual, cambiarSeccionFormador } = usarSesionUsuario()
 const herramientaActiva = ref<'video_ia' | 'juego_ia'>('video_ia')
 const mensajeExito = ref('')
 const mensajeError = ref('')
+const rolesNotifVideo = ref<string[]>(['aprendiz'])
+const rolesNotifJuego = ref<string[]>(['aprendiz'])
 
 // ============================================================================
 // SELECTOR DE FUENTE DE INFORMACIÓN
@@ -54,7 +57,7 @@ type ModoFuenteContenido =
   | 'link_web'
   | 'todos_temas_dia'
   | 'arrastrar_archivo'
-const modoFuenteVideo = ref<ModoFuenteContenido>('solo_prompt')
+const modoFuenteVideo = ref<ModoFuenteContenido>('material_especifico')
 const materialVideoId = ref<number>(0)
 const tarjetaVideoUid = ref<string>('')
 const filtroTarjetasVideo = ref('')
@@ -62,7 +65,7 @@ const textoArrastradoVideo = ref('')
 const nombreArchivoVideo = ref('')
 const arrastrandoVideo = ref(false)
 
-const modoFuenteJuego = ref<ModoFuenteContenido>('solo_prompt')
+const modoFuenteJuego = ref<ModoFuenteContenido>('material_especifico')
 const materialJuegoId = ref<number>(0)
 const tarjetaJuegoUid = ref<string>('')
 const filtroTarjetasJuego = ref('')
@@ -124,8 +127,8 @@ const todosMaterialesSubidos = computed<TarjetaContenidoDisponible[]>(() => {
         uid: `mat_${m.id}`,
         material_id: Number(m.id),
         area_id: a.id,
-        nombre_area: a.nombre_area,
-        dia_organigrama: Number(m.dia_organigrama || 1),
+        nombre_area: m.es_transversal ? 'General' : a.nombre_area,
+        dia_organigrama: Number(m.dia_organigrama || 0),
         tema_especifico: m.tema_especifico,
         titulo_documento: m.titulo_documento,
         tipo_recurso: m.tipo_recurso || 'texto',
@@ -436,6 +439,7 @@ async function publicarVideoAlFeed(): Promise<void> {
         pregunta_pausa_mitad: preguntaFinal,
         duracion_estimada_segundos: borradorVideo.value.duracion_estimada_segundos,
         creado_por: usuarioActual.value?.nombre_completo || 'Formador',
+        audiencia_roles: [...rolesNotifVideo.value],
       })
     }
 
@@ -448,6 +452,7 @@ async function publicarVideoAlFeed(): Promise<void> {
         titulo: borradorVideo.value.titulo,
         creado_por: usuarioActual.value?.nombre_completo || 'Formador',
         retroalimentar_ia: false,
+        audiencia_roles: publicarEnFeedVideos.value ? ['ninguno'] : [...rolesNotifVideo.value],
         bloques: [
           {
             id: `video_${Date.now()}`,
@@ -502,6 +507,8 @@ const plantillasClasicas: Array<{
 const plantillaElegida = ref<PlantillaJuegoClasico>('juego_mario')
 const juegoAreaId = ref<number>(0)
 const juegoDia = ref<number>(1)
+const nivelesJuego = ref<number>(0)
+const nivelPreviewActivo = ref<number>(0)
 const promptJuego = ref('')
 const generandoJuego = ref(false)
 const publicandoJuego = ref(false)
@@ -511,6 +518,7 @@ const borradorJuego = ref<{
   tema: string
   titulo: string
   bloque: BloqueContenidoInteractivo
+  bloques: BloqueContenidoInteractivo[]
 } | null>(null)
 
 const areaJuegoActual = computed(
@@ -543,11 +551,16 @@ async function generarVistaPreviaJuego(): Promise<void> {
           : modoFuenteJuego.value === 'material_especifico' && tarjetaJuegoActiva.value
             ? tarjetaJuegoActiva.value.titulo_documento
             : '',
+      cantidad_niveles: nivelesJuego.value,
     })
+    const bloquesGenerados =
+      Array.isArray(res.bloques) && res.bloques.length > 0 ? res.bloques : [res.bloque]
+    nivelPreviewActivo.value = 0
     borradorJuego.value = {
       tema: res.tema_sugerido,
       titulo: res.titulo_sugerido,
-      bloque: res.bloque,
+      bloque: bloquesGenerados[0],
+      bloques: bloquesGenerados,
     }
   } catch (e) {
     mensajeError.value = e instanceof Error ? e.message : 'No se pudo generar el juego.'
@@ -569,7 +582,8 @@ async function publicarJuegoParaAprendices(): Promise<void> {
       titulo: borradorJuego.value.titulo,
       creado_por: usuarioActual.value?.nombre_completo || 'Formador',
       retroalimentar_ia: false,
-      bloques: [borradorJuego.value.bloque],
+      audiencia_roles: [...rolesNotifJuego.value],
+      bloques: borradorJuego.value.bloques,
     })
     mensajeExito.value = `Juego «${borradorJuego.value.titulo}» aprobado y publicado en Actividades Interactivas y Juegos.`
     borradorJuego.value = null
@@ -1006,6 +1020,12 @@ async function publicarJuegoParaAprendices(): Promise<void> {
               </label>
             </div>
 
+            <SelectorDestinatariosNotificacion
+              v-model="rolesNotifVideo"
+              :compacto="true"
+              titulo="¿A quiénes les llega la notificación de este video?"
+            />
+
             <div class="flex flex-wrap items-center justify-end gap-2">
               <button
                 type="button"
@@ -1187,12 +1207,22 @@ async function publicarJuegoParaAprendices(): Promise<void> {
               <option v-for="d in 12" :key="d" :value="d">Día {{ d }}</option>
             </select>
           </div>
-          <div class="md:col-span-5">
-            <label class="mb-1 block text-xs font-bold text-slate-600">Prompt / enfoque adicional (opcional si ya elegiste tema)</label>
+          <div class="md:col-span-2">
+            <label class="mb-1 block text-xs font-bold text-slate-600">Niveles</label>
+            <select v-model.number="nivelesJuego" class="w-full rounded-full border border-slate-300 px-3 py-2.5 text-xs font-bold text-emerald-900">
+              <option :value="0">Automático (por tamaño)</option>
+              <option :value="1">1 Nivel</option>
+              <option :value="2">2 Niveles</option>
+              <option :value="3">3 Niveles</option>
+              <option :value="4">4 Niveles</option>
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <label class="mb-1 block text-xs font-bold text-slate-600">Enfoque específico (opcional)</label>
             <input
               v-model="promptJuego"
               type="text"
-              placeholder="Ej: Enfócate en errores comunes y tiempos de SLA..."
+              placeholder="Ej: Solo Estados Transitorios (vacío = toda la tarjeta)..."
               class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-xs"
             />
           </div>
@@ -1229,8 +1259,40 @@ async function publicarJuegoParaAprendices(): Promise<void> {
           </div>
         </div>
 
+        <!-- Selector de Niveles en Vista Previa (si el contenido se dividió en varios niveles) -->
+        <div v-if="borradorJuego.bloques.length > 1" class="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3">
+          <span class="text-[11px] font-black uppercase tracking-wider text-emerald-900">
+            Juego dividido en {{ borradorJuego.bloques.length }} niveles:
+          </span>
+          <button
+            v-for="(blq, idx) in borradorJuego.bloques"
+            :key="blq.id"
+            type="button"
+            @click="nivelPreviewActivo = idx"
+            class="rounded-full px-3.5 py-1 text-xs font-black transition"
+            :class="
+              nivelPreviewActivo === idx
+                ? 'bg-emerald-600 text-white shadow-xs'
+                : 'border border-emerald-300 bg-white text-emerald-900 hover:bg-emerald-100'
+            "
+          >
+            Nivel {{ idx + 1 }}
+          </button>
+        </div>
+
         <!-- Juego completamente jugable en vivo para que el Formador lo pruebe -->
-        <MotorJuegosClasicos :bloque="borradorJuego.bloque" :modo-vista-previa="true" />
+        <MotorJuegosClasicos
+          :key="borradorJuego.bloques[nivelPreviewActivo]?.id || 'preview'"
+          :bloque="borradorJuego.bloques[nivelPreviewActivo] || borradorJuego.bloque"
+          :modo-vista-previa="true"
+        />
+
+        <!-- Selector de quiénes reciben la notificación del juego -->
+        <SelectorDestinatariosNotificacion
+          v-model="rolesNotifJuego"
+          titulo="¿A quiénes les llega la notificación de este juego?"
+          descripcion="Por defecto solo se notifica a Practicantes para que los Colaboradores ya capacitados no tengan que confirmar juegos de formación."
+        />
 
         <!-- Aprobación Obligatoria del Formador -->
         <div class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-4">

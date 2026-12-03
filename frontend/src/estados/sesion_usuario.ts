@@ -18,7 +18,7 @@
 // La primera línea ejecutiva (`import { computed, ref } from 'vue'`) trae el
 // sistema de reactividad de la Composition API de Vue 3.
 import { computed, ref } from 'vue'
-import type { UsuarioAutenticado } from '../tipos/modelos'
+import type { RolUsuario, UsuarioAutenticado } from '../tipos/modelos'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí guardamos el usuario autenticado y la sección activa del menú del Formador.
@@ -59,10 +59,21 @@ function guardarSesionUsuario(usuario: UsuarioAutenticado): void {
   localStorage.setItem(CLAVE_ALMACENAMIENTO, JSON.stringify(usuario))
 }
 
+function actualizarRolUsuarioActual(nuevoRol: RolUsuario): void {
+  if (!usuarioActual.value) return
+  const actualizado: UsuarioAutenticado = {
+    ...usuarioActual.value,
+    rol: nuevoRol,
+  }
+  usuarioActual.value = actualizado
+  localStorage.setItem(CLAVE_ALMACENAMIENTO, JSON.stringify(actualizado))
+}
+
 function cambiarSeccionFormador(nuevaSeccion: SeccionMenuFormador): void {
   if (
     (nuevaSeccion === 'chat_ia' ||
-      (nuevaSeccion === 'contenido_bloques' && usuarioActual.value?.rol === 'aprendiz')) &&
+      (nuevaSeccion === 'contenido_bloques' &&
+        (usuarioActual.value?.rol === 'aprendiz' || usuarioActual.value?.rol === 'colaborador'))) &&
     quizEnCurso.value
   ) {
     return
@@ -77,7 +88,7 @@ function establecerQuizEnCurso(activo: boolean): void {
     activo &&
     (seccionFormadorActiva.value === 'chat_ia' ||
       (seccionFormadorActiva.value === 'contenido_bloques' &&
-        usuarioActual.value?.rol === 'aprendiz'))
+        (usuarioActual.value?.rol === 'aprendiz' || usuarioActual.value?.rol === 'colaborador')))
   ) {
     seccionFormadorActiva.value =
       usuarioActual.value?.rol === 'formador'
@@ -108,6 +119,7 @@ export function usarSesionUsuario() {
     cambiarSeccionFormador,
     establecerQuizEnCurso,
     guardarSesionUsuario,
+    actualizarRolUsuarioActual,
     cerrarSesionUsuario,
   }
 }

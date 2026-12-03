@@ -19,6 +19,7 @@
 // ==============================================================================
 
 import { ajustes } from '../configuracion/ajustes.js'
+import { generarJsonIaUnificado } from './proveedor_ia.js'
 
 const CATALOGO_PLANTILLAS = {
   juego_mario: {
@@ -201,17 +202,57 @@ function dividirEnOracionesLimpias(texto = '') {
     .map((s) => (/[.!?]$/.test(s) ? s : `${s}.`))
 }
 
+function extraerParesConceptoDefinicion(texto = '') {
+  const pares = []
+  const bloques = String(texto || '')
+    .split(/\r?\n\s*\r?\n+/)
+    .map((b) =>
+      b
+        .split(/\r?\n+/)
+        .map((l) => l.replace(/\s+/g, ' ').trim())
+        .filter(Boolean),
+    )
+    .filter((b) => b.length >= 2)
+
+  for (const b of bloques) {
+    const concepto = b[0]
+    const definicion = b.slice(1).join(' ').trim()
+    if (
+      concepto.length >= 3 &&
+      concepto.length <= 55 &&
+      definicion.length >= 12 &&
+      !/^(estados|pagina|página|nota:)/i.test(concepto)
+    ) {
+      pares.push({ concepto, definicion })
+    }
+  }
+
+  // También soportar formato en una sola línea: "CONCEPTO: definición..."
+  if (pares.length < 3) {
+    const lineas = String(texto || '')
+      .split(/\r?\n+/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+    for (const l of lineas) {
+      const m = l.match(/^([A-ZÁÉÍÓÚÑ0-9\s\-]{3,42}):\s+(.{12,})$/)
+      if (m && !pares.some((p) => p.concepto.toLowerCase() === m[1].trim().toLowerCase())) {
+        pares.push({ concepto: m[1].trim(), definicion: m[2].trim() })
+      }
+    }
+  }
+  return pares.slice(0, 12)
+}
+
 function procesarInformacionEntrada({ prompt_usuario = '', materiales_area = [] }) {
   const promptLimpio = String(prompt_usuario || '').trim()
   const listaMateriales = Array.isArray(materiales_area) ? materiales_area : []
 
-  // Construimos el bloque de contexto completo (hasta 3600 caracteres reales bien limpios)
-  const partesMaterial = listaMateriales.slice(0, 4).map((m) => {
+  // Construimos el bloque de contexto completo preservando saltos de línea (hasta 24000 caracteres reales)
+  const partesMaterial = listaMateriales.slice(0, 6).map((m) => {
     const cuerpo = String(m.contenido_texto || '')
       .replace(/^\[[^\]]+\]:\s*/g, '')
-      .replace(/\s+/g, ' ')
       .trim()
-    const limite = listaMateriales.length === 1 ? 3400 : 950
+    const limite = listaMateriales.length === 1 ? 24000 : 8000
     return `DOCUMENTO: ${m.titulo_documento || 'Material'}\nTEMA: ${m.tema_especifico || ''}\nCONTENIDO:\n${cuerpo.slice(0, limite)}`
   })
   const contextoMaterial = partesMaterial.join('\n\n---\n\n')
@@ -236,8 +277,9 @@ function procesarInformacionEntrada({ prompt_usuario = '', materiales_area = [] 
     ...listaMateriales.map((m) => String(m.contenido_texto || '').replace(/^\[[^\]]+\]:\s*/g, '')),
   ]
     .filter(Boolean)
-    .join('\n')
+    .join('\n\n')
 
+  const paresConceptoDefinicion = extraerParesConceptoDefinicion(textoFuenteTotal)
   const oracionesFuente = dividirEnOracionesLimpias(textoFuenteTotal)
   const palabrasClave = extraerPalabrasClaveDesdeTexto(`${temaPrincipal} ${textoFuenteTotal}`, 4, 14)
 
@@ -245,10 +287,10 @@ function procesarInformacionEntrada({ prompt_usuario = '', materiales_area = [] 
   const ideasCortas = oracionesFuente
     .map((o) => {
       const sinCmd = limpiarPrefijoComando(o)
-      return recortarEnPalabra(sinCmd || o, 52, false)
+      return recortarEnPalabra(sinCmd || o, 72, false)
     })
     .filter((o, idx, arr) => o.length >= 14 && arr.indexOf(o) === idx && normalizarComparacion(o) !== normalizarComparacion(temaPrincipal))
-    .slice(0, 8)
+    .slice(0, 24)
 
   return {
     promptLimpio,
@@ -256,6 +298,7 @@ function procesarInformacionEntrada({ prompt_usuario = '', materiales_area = [] 
     temaPrincipal,
     contextoMaterial,
     tieneMaterial: listaMateriales.length > 0,
+    paresConceptoDefinicion,
     oracionesFuente,
     ideasCortas,
     palabrasClave,
@@ -410,27 +453,12 @@ function construirPreguntaDesdeEscenas(temaPrincipal, escenas = []) {
 }
 
 async function consultarOllamaJson(prompt, timeoutMs = 40000) {
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
-  try {
-    const resp = await fetch(`${ajustes.URL_OLLAMA}/api/generate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        model: ajustes.MODELO_OLLAMA,
-        prompt,
-        stream: false,
-        format: 'json',
-        options: { temperature: 0.25 },
-      }),
-    })
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-    const data = await resp.json()
-    return JSON.parse(data.response || '{}')
-  } finally {
-    clearTimeout(timer)
-  }
+  const { datos } = await generarJsonIaUnificado({
+    prompt,
+    temperature: 0.2,
+    timeoutMs,
+  })
+  return datos || {}
 }
 
 function limpiarOracionCompleta(oracion = '') {
@@ -476,7 +504,7 @@ function resumirIdeaCompleta(oracion = '') {
 function calcularDuracionPorPalabras(texto = '') {
   const palabras = String(texto || '').trim().split(/\s+/).filter(Boolean).length
   // ~2.35 palabras por segundo + margen de lectura cómodo
-  return Math.min(55, Math.max(14, Math.ceil(palabras / 2.35) + 3))
+  return Math.min(95, Math.max(14, Math.ceil(palabras / 2.35) + 3))
 }
 
 function analizarYResumirContenido({
@@ -488,21 +516,21 @@ function analizarYResumirContenido({
     .map((o) => limpiarOracionCompleta(o))
     .filter((o) => o.length >= 16 && normalizarComparacion(o) !== normalizarComparacion(temaPrincipal))
 
-  // Seleccionar hasta 4 oraciones clave manteniendo su ORDEN LÓGICO ORIGINAL (para que la explicación tenga sentido de principio a fin)
+  // Seleccionar todas las oraciones clave (hasta 14) manteniendo su ORDEN LÓGICO ORIGINAL para no dejar información por fuera
   let seleccionadas = []
-  if (limpias.length <= 4) {
+  if (limpias.length <= 14) {
     seleccionadas = [...limpias]
   } else {
     const conScore = limpias.map((texto, idxOriginal) => {
       let score = idxOriginal === 0 ? 3 : 0
       if (/\d/.test(texto)) score += 3
-      if (/(utc|hora|diferencia|verano|invierno|adelant|atras|paso|importante|clave|cambio)/i.test(texto)) score += 2
-      if (texto.length >= 25 && texto.length <= 180) score += 1
+      if (/(utc|hora|diferencia|verano|invierno|adelant|atras|paso|importante|clave|cambio|estado|inicial|transitorio|final|incidencia|asignad|realizad|anulad|fallid)/i.test(texto)) score += 2
+      if (texto.length >= 20 && texto.length <= 220) score += 1
       return { texto, idxOriginal, score }
     })
     seleccionadas = conScore
       .sort((a, b) => b.score - a.score)
-      .slice(0, 4)
+      .slice(0, 14)
       .sort((a, b) => a.idxOriginal - b.idxOriginal)
       .map((x) => x.texto)
   }
@@ -514,7 +542,7 @@ function analizarYResumirContenido({
         ? limpiarOracionCompleta(queHacerConInfo)
         : `Revisa los datos principales de ${temaPrincipal} antes de aplicarlo en tu gestión.`,
     ]
-  } else if (queHacerConInfo && seleccionadas.length < 4) {
+  } else if (queHacerConInfo && seleccionadas.length < 14) {
     const objLimpio = limpiarOracionCompleta(queHacerConInfo)
     if (objLimpio && !seleccionadas.some((s) => normalizarComparacion(s) === normalizarComparacion(objLimpio))) {
       seleccionadas.push(objLimpio)
@@ -524,7 +552,7 @@ function analizarYResumirContenido({
   const puntosCompletos = seleccionadas
     .map((o) => resumirIdeaCompleta(o))
     .filter((p, idx, arr) => p.length >= 12 && arr.indexOf(p) === idx)
-    .slice(0, 4)
+    .slice(0, 10)
 
   const guionContinuo = seleccionadas.join(' ')
 
@@ -586,19 +614,21 @@ export async function generarVideoExplicativoIa({
 Eres un locutor y guionista educativo experto. Debes redactar el guion de UN SOLO VIDEO CORTO Y CONTINUO (sin dividirlo en partes ni escenas separadas) que sea muy claro, natural y fácil de entender para cualquier persona.
 
 REGLAS ESTRICTAS:
-1. BIEN FORMULADO DE PRINCIPIO A FIN: Escribe de 3 a 4 oraciones completas, fluidas y bien conectadas en español sencillo. NUNCA dejes frases incompletas ni cortadas a la mitad.
-2. BÁSATE 100% EN LOS DATOS SUMINISTRADOS ABAJO: Conserva con exactitud las cifras, horas, países o reglas que aparecen en el texto, explicados con claridad. No inventes temas ajenos.
-3. ${instruccionQueHacer ? `ENFOQUE SOLICITADO POR EL FORMADOR: ${instruccionQueHacer}` : 'ENFOQUE: Explicar la idea principal y los datos exactos de forma directa y amena.'}
+1. COBERTURA COMPLETA DE PRINCIPIO A FIN: Redacta de 5 a 10 oraciones completas, fluidas y bien conectadas en español sencillo que cubran TODAS las secciones, estados, pasos o reglas importantes del documento. NUNCA dejes frases incompletas ni omitas bloques clave.
+2. BÁSATE 100% EN LOS DATOS SUMINISTRADOS ABAJO: Conserva con exactitud las cifras, horas, estados, países o reglas que aparecen en el texto, explicados con claridad. No inventes temas ajenos.
+3. ${instruccionQueHacer ? `ENFOQUE SOLICITADO POR EL FORMADOR: ${instruccionQueHacer}` : 'ENFOQUE: Explicar toda la información principal y los datos exactos de forma directa y amena.'}
 
 Responde ÚNICAMENTE con JSON válido con este formato exacto:
 {
   "titulo": "${tituloFinalBase}",
   "descripcion": "Resumen claro en 1 o 2 oraciones completas",
-  "guion_continuo": "Explicación hablada completa, fluida y natural de 3 a 4 oraciones bien redactadas (aprox. 45 a 75 palabras) sin cortes.",
+  "guion_continuo": "Explicación hablada completa, fluida y natural de 5 a 10 oraciones bien redactadas (aprox. 90 a 200 palabras) cubriendo todo el contenido.",
   "puntos_visuales": [
     "Idea clave completa 1 (oración breve y clara, sin cortar)",
     "Idea clave completa 2 (con el dato exacto)",
-    "Idea clave completa 3 (conclusión o regla práctica)"
+    "Idea clave completa 3 (siguiente bloque o estado)",
+    "Idea clave completa 4 (siguiente bloque o regla)",
+    "Idea clave completa 5 (conclusión o regla práctica)"
   ]
 }
 
@@ -613,7 +643,7 @@ ${bloqueFuenteExacta}
         ? json.puntos_visuales
             .map((p) => resumirIdeaCompleta(String(p || '').trim()))
             .filter(Boolean)
-            .slice(0, 4)
+            .slice(0, 6)
         : []
 
       if (
@@ -703,7 +733,7 @@ ${bloqueFuenteExacta}
   // MODO DIAPOSITIVAS O FOTO / INFOGRAFÍA (LÁMINAS ESTRUCTURADAS SIN CORTAR FRASES)
   // ==========================================================================
   const instruccionLaminas = `
-Eres un diseñador instruccional experto. Sintetiza la información en 4 láminas claras con frases COMPLETAS (nunca cortadas a la mitad).
+Eres un diseñador instruccional experto. Sintetiza TODA la información suministrada en 4 a 8 láminas claras con frases COMPLETAS (nunca cortadas a la mitad), cubriendo todas las secciones o estados del documento.
 ${instruccionQueHacer ? `OBJETIVO: ${instruccionQueHacer}` : ''}
 
 Responde ÚNICAMENTE con JSON válido:
@@ -728,7 +758,7 @@ ${bloqueFuenteExacta}
     const json = await consultarOllamaJson(instruccionLaminas, 35000)
     const escenasRaw = Array.isArray(json.escenas_video) ? json.escenas_video : []
     if (escenasRaw.length >= 2) {
-      const escenas = escenasRaw.slice(0, 4).map((e, idx) => ({
+      const escenas = escenasRaw.slice(0, 8).map((e, idx) => ({
         tipo_animacion: TIPOS_ANIMACION_VALIDOS[idx % TIPOS_ANIMACION_VALIDOS.length],
         visual_tema: visualDetectado.visual_tema,
         etiqueta_a: visualDetectado.etiqueta_a,
@@ -822,30 +852,34 @@ export async function generarJuegoClasicoIa({
 
   let esquemaEsperado = ''
   if (esJuegoPreguntas) {
+    const cantidadPreguntasObjetivo = Math.min(
+      8,
+      Math.max(4, info.paresConceptoDefinicion.length || Math.ceil(info.ideasCortas.length / 2)),
+    )
     esquemaEsperado = `{
   "tema_sugerido": "Tema concreto",
   "titulo_sugerido": "Título corto del juego",
   "preguntas_juego": [
     {
-      "pregunta": "¿Pregunta corta de máximo 80 caracteres?",
+      "pregunta": "¿Pregunta corta de máximo 85 caracteres?",
       "opciones": [
-        "Opción correcta corta (25-50 chars)",
-        "Distractor de largo similar (25-50 chars)",
-        "Distractor de largo similar (25-50 chars)"
+        "Opción correcta corta (25-58 chars)",
+        "Distractor de largo similar (25-58 chars)",
+        "Distractor de largo similar (25-58 chars)"
       ],
       "indice_correcto": 0,
       "explicacion": "Refuerzo breve en 1 frase"
     }
   ]
 }
-Genera exactamente 3 preguntas CORTAS con 3 opciones CORTAS y de longitud de caracteres muy similar entre sí.`
+Genera exactamente ${cantidadPreguntasObjetivo} preguntas CORTAS que cubran TODA la información suministrada (todos los conceptos, estados, pasos o reglas), cada una con 3 opciones CORTAS y de longitud similar.`
   } else if (tipo_juego === 'juego_sopa_letras') {
     esquemaEsperado = `{
   "tema_sugerido": "Tema concreto",
   "titulo_sugerido": "Sopa de Letras: Tema",
-  "palabras_sopa": ["PALABRA1", "PALABRA2", "PALABRA3", "PALABRA4", "PALABRA5", "PALABRA6"]
+  "palabras_sopa": ["PALABRA1", "PALABRA2", "PALABRA3", "PALABRA4", "PALABRA5", "PALABRA6", "PALABRA7", "PALABRA8"]
 }
-Genera exactamente 6 palabras clave (una sola palabra en MAYÚSCULAS sin espacios, entre 4 y 9 letras) relacionadas 100% al tema.`
+Genera hasta 8 palabras clave (una sola palabra en MAYÚSCULAS sin espacios, entre 4 y 9 letras) que representen TODA la información suministrada.`
   } else if (tipo_juego === 'juego_crucigrama') {
     esquemaEsperado = `{
   "tema_sugerido": "Tema concreto",
@@ -854,7 +888,7 @@ Genera exactamente 6 palabras clave (una sola palabra en MAYÚSCULAS sin espacio
     { "palabra": "PALABRA", "pista": "Definición clara y breve para adivinar la palabra" }
   ]
 }
-Genera exactamente 5 palabras clave (una sola palabra en MAYÚSCULAS sin espacios, entre 4 y 9 letras) con sus pistas claras.`
+Genera entre 5 y 8 palabras clave (una sola palabra en MAYÚSCULAS sin espacios, entre 4 y 9 letras) cubriendo toda la información con sus pistas claras.`
   } else {
     esquemaEsperado = `{
   "tema_sugerido": "Tema concreto",
@@ -898,8 +932,35 @@ ${esquemaEsperado}
                 info.promptSinComando,
               ),
           )
-          .slice(0, 3)
+          .slice(0, 8)
       : []
+
+    if (preguntas.length === 0 && info.paresConceptoDefinicion.length >= 2) {
+      // Construir preguntas cubriendo TODOS los conceptos y definiciones reales del documento subido (hasta 8 por nivel)
+      const pares = info.paresConceptoDefinicion.slice(0, 8)
+      preguntas = pares
+        .map((par, idx) => {
+          const otros = pares.filter((_, j) => j !== idx)
+          const distractor1 =
+            otros[0]?.definicion || 'Aplica únicamente cuando el cliente anula manualmente el envío'
+          const distractor2 =
+            otros[1]?.definicion || 'Indica que el proceso aún no se ha registrado en el sistema'
+          return normalizarPreguntaCortaYEquilibrada(
+            {
+              pregunta: `¿Qué significa «${recortarEnPalabra(par.concepto, 34, false)}»?`,
+              opciones: [
+                capitalizar(recortarEnPalabra(par.definicion, 58, false)),
+                capitalizar(recortarEnPalabra(distractor1, 58, false)),
+                capitalizar(recortarEnPalabra(distractor2, 58, false)),
+              ],
+              indice_correcto: 0,
+              explicacion: `${par.concepto}: ${par.definicion}`,
+            },
+            3,
+          )
+        })
+        .filter(Boolean)
+    }
 
     if (preguntas.length === 0) {
       const idea1 = info.ideasCortas[0] || `Aplicar la base de ${recortarEnPalabra(temaTitulo, 26, false)}`
@@ -1013,7 +1074,7 @@ ${esquemaEsperado}
             pista: String(item?.pista || '').trim(),
           }))
           .filter((item) => item.palabra.length >= 4 && item.palabra.length <= 9 && item.pista.length >= 5)
-          .slice(0, 5)
+          .slice(0, 8)
       : []
 
     if (pistas.length < 3) {

@@ -34,6 +34,7 @@ import type {
   UsuarioAutenticado,
 } from '../tipos/modelos'
 import ReproductorVideoCapsula from './ReproductorVideoCapsula.vue'
+import SelectorDestinatariosNotificacion from './SelectorDestinatariosNotificacion.vue'
 
 const props = defineProps<{
   areas: AreaCapacitacion[]
@@ -57,6 +58,7 @@ const filtroAudiencia = ref<'todas' | AudienciaPublicacionTipo>('todas')
 const titulo = ref('')
 const texto = ref('')
 const categoriaNotificacion = ref<CategoriaNotificacionPc>('publicacion')
+const audienciaRolesNotificacion = ref<string[]>(['aprendiz', 'colaborador', 'coordinador', 'supervisor'])
 const tipoAdjunto = ref<AdjuntoPublicacionTipo>('solo_texto')
 const confirmadasWeb = ref<Record<number, boolean>>({})
 const referenciaId = ref<number>(0)
@@ -177,7 +179,9 @@ async function cargarMuro(): Promise<void> {
     publicaciones.value = await clienteApi.listarPublicacionesMuro()
     if (esFormador.value) {
       const usuarios = await clienteApi.listarUsuarios().catch(() => [])
-      aprendicesLista.value = usuarios.filter((u) => u.rol === 'aprendiz')
+      aprendicesLista.value = usuarios.filter(
+        (u) => u.rol === 'aprendiz' || u.rol === 'colaborador',
+      )
     }
   } catch {
     // Silencioso
@@ -206,6 +210,7 @@ async function publicarEnMuro(): Promise<void> {
       audiencia_area: audienciaTipo.value === 'area' ? audienciaArea.value : '',
       audiencia_tema: audienciaTipo.value === 'tema' ? audienciaTema.value : '',
       audiencia_personas: audienciaTipo.value === 'personas' ? [...audienciaPersonas.value] : [],
+      audiencia_roles: [...audienciaRolesNotificacion.value],
       creado_por: usuarioActual.value?.nombre_completo || 'Formador',
     })
     publicaciones.value.unshift(creada)
@@ -217,6 +222,7 @@ async function publicarEnMuro(): Promise<void> {
     nombreImagen.value = ''
     audienciaTipo.value = 'todos'
     audienciaPersonas.value = []
+    audienciaRolesNotificacion.value = ['aprendiz', 'colaborador', 'coordinador', 'supervisor']
     mensajeExito.value = 'Publicación creada y visible en el muro según el público seleccionado.'
   } catch (e) {
     mensajeError.value = e instanceof Error ? e.message : 'No se pudo publicar en el muro.'
@@ -479,6 +485,12 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <SelectorDestinatariosNotificacion
+        v-model="audienciaRolesNotificacion"
+        titulo="¿A qué roles les llega la notificación?"
+        descripcion="Antes de publicar, elige quiénes recibirán el aviso en su panel de notificaciones (ej: solo Practicantes si es una actividad o juego de inducción)."
+      />
 
       <div class="flex justify-end">
         <button

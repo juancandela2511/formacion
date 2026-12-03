@@ -30,6 +30,7 @@ import {
   type SeccionMenuFormador,
   usarSesionUsuario,
 } from '../estados/sesion_usuario'
+import CampanaNotificacionesBarra from './CampanaNotificacionesBarra.vue'
 import LogoContigo from './LogoContigo.vue'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
@@ -56,7 +57,7 @@ const iconosIzquierda = computed<Array<{ id: SeccionMenuFormador; titulo: string
       { id: 'contenido_bloques', titulo: 'Contenido por Bloques (PDFs, Guías y Juegos para Aprendices)' },
     ]
   }
-  if (rolActivo.value === 'aprendiz') {
+  if (rolActivo.value === 'aprendiz' || rolActivo.value === 'colaborador') {
     return [
       { id: 'home', titulo: 'Home (Animación Scroll)' },
       {
@@ -88,7 +89,7 @@ const iconosDerecha = computed<Array<{ id: SeccionMenuFormador; titulo: string; 
       },
     ]
   }
-  if (rolActivo.value === 'aprendiz') {
+  if (rolActivo.value === 'aprendiz' || rolActivo.value === 'colaborador') {
     return [
       { id: 'panel_operativo', titulo: 'Evaluaciones & Mis Métricas' },
       {
@@ -110,6 +111,7 @@ const mapaEtiquetasRol: Record<string, { titulo: string; color: string }> = {
   coordinador: { titulo: 'COORDINADOR', color: 'bg-amber-100 text-amber-800 border-amber-300' },
   formador: { titulo: 'FORMADOR', color: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
   aprendiz: { titulo: 'PRACTICANTE', color: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
+  colaborador: { titulo: 'COLABORADOR', color: 'bg-teal-100 text-teal-800 border-teal-300' },
 }
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
@@ -273,6 +275,9 @@ Aquí pintamos la barra fija con logo a la izquierda, dock desplegable de iconos
         >
           {{ datosInsignia.titulo }}
         </span>
+
+        <!-- Ícono de Notificaciones en la mitad entre el Tipo de Usuario y el Nombre (todos los roles menos Formador) -->
+        <CampanaNotificacionesBarra v-if="rolActivo !== 'formador'" />
 
         <!-- Logo de Usuario arriba y Nombre de la persona debajo (Cero Correo) -->
         <div class="flex flex-col items-center justify-center px-1 text-center">

@@ -23,6 +23,8 @@ import { fileURLToPath } from 'node:url'
 import { Router } from 'express'
 import { estadoConexionBd } from '../configuracion/base_datos.js'
 import { validarPeticionCargarMaterial } from '../esquemas/quiz.js'
+import { extraerTextoCompletoArchivo } from '../servicios/extractor_archivos.js'
+import { extraerTextoDePdfBase64, pareceBasuraBinaria } from '../servicios/extractor_pdf.js'
 import {
   buscarAreaPorNombre,
   editarNombreAreaCapacitacion,
@@ -79,9 +81,34 @@ export const enrutadorCoordinador = Router()
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES (ENDPOINTS HTTP)]:
 // Aquí exponemos las rutas de áreas, solicitudes, materiales, observaciones y cierre España.
+function sanearTextoMaterialPdf(material) {
+  if (!material || material.tipo_recurso !== 'pdf' || !material.archivo_base64) {
+    return material
+  }
+  const actual = String(material.contenido_texto || '').trim()
+  if (actual.length < 220 || pareceBasuraBinaria(actual)) {
+    const extraido = extraerTextoDePdfBase64(material.archivo_base64)
+    if (extraido.length >= 15 && !pareceBasuraBinaria(extraido)) {
+      return { ...material, contenido_texto: extraido }
+    }
+    if (pareceBasuraBinaria(actual)) {
+      return {
+        ...material,
+        contenido_texto: `Documento PDF "${material.titulo_documento}" adjunto (sin capa de texto seleccionable).`,
+      }
+    }
+  }
+  return material
+}
+
 enrutadorCoordinador.get('/areas', async (_req, res) => {
   try {
-    return res.json(await listarAreasConMateriales())
+    const areas = await listarAreasConMateriales()
+    const saneadas = areas.map((a) => ({
+      ...a,
+      materiales: (a.materiales || []).map(sanearTextoMaterialPdf),
+    }))
+    return res.json(saneadas)
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
@@ -217,28 +244,60 @@ enrutadorCoordinador.put('/configuracion-quiz', (req, res) => {
   return res.json({ preguntas_por_quiz_diario: cant })
 })
 
+enrutadorCoordinador.post('/extraer-texto-pdf', (req, res) => {
+  try {
+    const base64 = String(req.body?.archivo_base64 || '').trim()
+    if (!base64) {
+      return res.status(400).json({ detail: 'No se recibió el archivo PDF en base64.' })
+    }
+    const texto = extraerTextoDePdfBase64(base64)
+    return res.json({ texto, longitud: texto.length })
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
+enrutadorCoordinador.post('/extraer-texto-archivo', async (req, res) => {
+  try {
+    const cuerpo = req.body || {}
+    const resultado = await extraerTextoCompletoArchivo({
+      archivo_base64: cuerpo.archivo_base64,
+      nombre_archivo: cuerpo.nombre_archivo,
+      tipo_mime: cuerpo.tipo_mime,
+    })
+    return res.json({
+      ...resultado,
+      longitud: resultado.texto.length,
+    })
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
 enrutadorCoordinador.post('/materiales', async (req, res) => {
   try {
-    const datosValidos = validarPeticionCargarMaterial(req.body)
-    const creado = await insertarMaterialEstudio(datosValidos)
-    try {
-      const areas = await listarAreasConMateriales()
-      const areaObj = areas.find((a) => Number(a.id) === Number(creado.area_id))
-      const nomArea = areaObj?.nombre_area || ''
-      await insertarEventoNotificacion({
-        categoria_notificacion: 'contenido_actualizado',
-        titulo: `Nuevo contenido: ${creado.titulo_documento}`,
-        texto: `Se actualizó el material de estudio del tema "${creado.tema_especifico}" (Día ${creado.dia_organigrama}${nomArea ? ` · Área ${nomArea}` : ''}).`,
-        tipo_origen: 'material',
-        referencia_id: creado.id,
-        audiencia_tipo: creado.es_transversal || !nomArea ? 'todos' : 'area',
-        audiencia_area: creado.es_transversal ? '' : nomArea,
-        audiencia_dia: creado.dia_organigrama,
-        creado_por: String(req.body?.creado_por || 'Formador').trim(),
-      })
-    } catch {
-      // No bloquear carga de material si falla registro de notificación
+    const cuerpo = { ...(req.body || {}) }
+    if (
+      cuerpo.tipo_recurso === 'pdf' &&
+      cuerpo.archivo_base64 &&
+      String(cuerpo.contenido_texto || '').trim().length < 220
+    ) {
+      const extraidoReal = extraerTextoDePdfBase64(cuerpo.archivo_base64)
+      if (extraidoReal.length > String(cuerpo.contenido_texto || '').trim().length) {
+        cuerpo.contenido_texto = extraidoReal
+      }
     }
+    const datosValidos = validarPeticionCargarMaterial(cuerpo)
+    // Si el formador dejó el área principal como opcional (0), asociamos al primer área existente como transversal para la IA
+    if (!datosValidos.area_id || datosValidos.area_id <= 0) {
+      const areas = await listarAreasConMateriales()
+      if (areas.length > 0) {
+        datosValidos.area_id = Number(areas[0].id)
+      }
+      datosValidos.es_transversal = true
+    }
+    const creado = await insertarMaterialEstudio(datosValidos)
+    // Los materiales IA son exclusivos para retroalimentar el Chat IA y el Creador de Juegos (no se notifican ni publican a practicantes)
     return res.status(201).json(creado)
   } catch (error) {
     return res.status(400).json({ detail: error.message })
@@ -573,20 +632,26 @@ enrutadorCoordinador.post('/contenido-bloques', async (req, res) => {
       bloques: bloquesNormalizados,
     })
 
-    try {
-      await insertarEventoNotificacion({
-        categoria_notificacion: 'contenido_actualizado',
-        titulo: `Contenido actualizado: ${titulo}`,
-        texto: `Nuevo módulo interactivo disponible en "${tema}"${dia > 0 ? ` (Día ${dia})` : ''}.`,
-        tipo_origen: 'juego',
-        referencia_id: nuevoModulo.id,
-        audiencia_tipo: !nombreArea || nombreArea === 'General' ? 'todos' : 'area',
-        audiencia_area: nombreArea === 'General' ? '' : nombreArea,
-        audiencia_dia: dia > 0 ? dia : null,
-        creado_por: String(cuerpo.creado_por || 'Formador').trim(),
-      })
-    } catch {
-      // Continuar sin bloquear
+    const rolesNotifBloques = Array.isArray(cuerpo.audiencia_roles)
+      ? cuerpo.audiencia_roles.map((r) => String(r).trim().toLowerCase()).filter(Boolean)
+      : []
+    if (!rolesNotifBloques.includes('ninguno')) {
+      try {
+        await insertarEventoNotificacion({
+          categoria_notificacion: 'contenido_actualizado',
+          titulo: `Contenido actualizado: ${titulo}`,
+          texto: `Nuevo módulo interactivo disponible en "${tema}"${dia > 0 ? ` (Día ${dia})` : ''}.`,
+          tipo_origen: 'juego',
+          referencia_id: nuevoModulo.id,
+          audiencia_tipo: !nombreArea || nombreArea === 'General' ? 'todos' : 'area',
+          audiencia_area: nombreArea === 'General' ? '' : nombreArea,
+          audiencia_dia: dia > 0 ? dia : null,
+          audiencia_roles: rolesNotifBloques,
+          creado_por: String(cuerpo.creado_por || 'Formador').trim(),
+        })
+      } catch {
+        // Continuar sin bloquear
+      }
     }
 
     return res.status(201).json(nuevoModulo)
@@ -615,8 +680,9 @@ enrutadorCoordinador.post('/chat-ia', async (req, res) => {
     const materialesActivos = []
     for (const area of todasLasAreas) {
       for (const m of area.materiales || []) {
+        const saneado = sanearTextoMaterialPdf(m)
         materialesActivos.push({
-          ...m,
+          ...saneado,
           nombre_area: area.nombre_area,
         })
       }
@@ -942,21 +1008,27 @@ enrutadorCoordinador.post('/publicaciones-video', async (req, res) => {
       return res.status(400).json({ detail: 'Indica un título claro para la publicación de video.' })
     }
     const creada = await insertarPublicacionVideo(cuerpo)
-    try {
-      await insertarEventoNotificacion({
-        categoria_notificacion: 'publicacion',
-        titulo: creada.titulo,
-        texto: creada.descripcion || 'Se publicó un nuevo recurso audiovisual en la plataforma.',
-        tipo_origen: 'video',
-        referencia_id: creada.id,
-        audiencia_tipo:
-          !creada.nombre_area || creada.nombre_area === 'General' ? 'todos' : 'area',
-        audiencia_area: creada.nombre_area === 'General' ? '' : creada.nombre_area,
-        audiencia_dia: creada.dia_organigrama > 0 ? creada.dia_organigrama : null,
-        creado_por: creada.creado_por || 'Formador',
-      })
-    } catch {
-      // Si luego se publica en el muro con referencia_id, listarNotificacionesUnificadas deduplica automáticamente
+    const rolesNotifVideo = Array.isArray(cuerpo.audiencia_roles)
+      ? cuerpo.audiencia_roles.map((r) => String(r).trim().toLowerCase()).filter(Boolean)
+      : []
+    if (!rolesNotifVideo.includes('ninguno')) {
+      try {
+        await insertarEventoNotificacion({
+          categoria_notificacion: 'publicacion',
+          titulo: creada.titulo,
+          texto: creada.descripcion || 'Se publicó un nuevo recurso audiovisual en la plataforma.',
+          tipo_origen: 'video',
+          referencia_id: creada.id,
+          audiencia_tipo:
+            !creada.nombre_area || creada.nombre_area === 'General' ? 'todos' : 'area',
+          audiencia_area: creada.nombre_area === 'General' ? '' : creada.nombre_area,
+          audiencia_dia: creada.dia_organigrama > 0 ? creada.dia_organigrama : null,
+          audiencia_roles: rolesNotifVideo,
+          creado_por: creada.creado_por || 'Formador',
+        })
+      } catch {
+        // Si luego se publica en el muro con referencia_id, listarNotificacionesUnificadas deduplica automáticamente
+      }
     }
     return res.status(201).json(creada)
   } catch (error) {
@@ -974,6 +1046,28 @@ enrutadorCoordinador.delete('/publicaciones-video/:id', async (req, res) => {
   }
 })
 
+function dividirTextoEnNiveles(textoCompleto, cantidadNiveles) {
+  const limpio = String(textoCompleto || '').trim()
+  if (cantidadNiveles <= 1 || limpio.length < 300) return [limpio]
+  const lineas = limpio.split(/\r?\n+/).filter((l) => l.trim().length > 0)
+  if (lineas.length >= cantidadNiveles * 2) {
+    const tamanoBloque = Math.ceil(lineas.length / cantidadNiveles)
+    const partes = []
+    for (let i = 0; i < cantidadNiveles; i += 1) {
+      const slice = lineas.slice(i * tamanoBloque, (i + 1) * tamanoBloque).join('\n').trim()
+      if (slice) partes.push(slice)
+    }
+    if (partes.length > 0) return partes
+  }
+  const paso = Math.ceil(limpio.length / cantidadNiveles)
+  const partes = []
+  for (let i = 0; i < cantidadNiveles; i += 1) {
+    const slice = limpio.slice(i * paso, (i + 1) * paso).trim()
+    if (slice) partes.push(slice)
+  }
+  return partes.length > 0 ? partes : [limpio]
+}
+
 enrutadorCoordinador.post('/generar-juego-clasico-ia', async (req, res) => {
   try {
     const cuerpo = req.body || {}
@@ -987,20 +1081,98 @@ enrutadorCoordinador.post('/generar-juego-clasico-ia', async (req, res) => {
       })
     }
 
+    // Asegurar que si el material es un PDF ya subido con texto corto, se extraiga completo en vivo
+    const materialesEnriquecidos = fuente.materiales.map((m) => {
+      let contenido = String(m.contenido_texto || '')
+      if (m.tipo_recurso === 'pdf' && m.archivo_base64 && contenido.length < 220) {
+        const extraido = extraerTextoDePdfBase64(m.archivo_base64)
+        if (extraido.length > contenido.length) contenido = extraido
+      }
+      return { ...m, contenido_texto: contenido }
+    })
+
+    const textoTotalMaterial = materialesEnriquecidos
+      .map((m) => String(m.contenido_texto || ''))
+      .join('\n\n')
+      .trim()
+
+    const nivelesSolicitados = Number(cuerpo.cantidad_niveles || 0)
+    const totalNiveles =
+      nivelesSolicitados > 0
+        ? Math.min(4, Math.max(1, nivelesSolicitados))
+        : textoTotalMaterial.length >= 2600
+          ? 3
+          : textoTotalMaterial.length >= 1100
+            ? 2
+            : 1
+
     const promptEfectivo =
       promptUsuarioLimpio ||
-      (fuente.materiales[0]
-        ? `Evalúa ${fuente.materiales[0].tema_especifico} (${fuente.materiales[0].titulo_documento})`
+      (materialesEnriquecidos[0]
+        ? `Evalúa ${materialesEnriquecidos[0].tema_especifico} (${materialesEnriquecidos[0].titulo_documento})`
         : '')
-    const resultado = await generarJuegoClasicoIa({
-      tipo_juego: cuerpo.tipo_juego,
-      prompt_usuario: promptEfectivo,
-      nombre_area: fuente.nombreArea,
+
+    if (totalNiveles === 1 || textoTotalMaterial.length < 300) {
+      const resultado = await generarJuegoClasicoIa({
+        tipo_juego: cuerpo.tipo_juego,
+        prompt_usuario: promptEfectivo,
+        nombre_area: fuente.nombreArea,
+        dia_organigrama: Number(cuerpo.dia_organigrama || 1),
+        materiales_area: materialesEnriquecidos,
+        modo_fuente: fuente.modo,
+      })
+      return res.json({
+        ...resultado,
+        bloques: [resultado.bloque],
+        total_niveles: 1,
+      })
+    }
+
+    // Información extensa -> dividir automáticamente en niveles progresivos
+    const trozos = dividirTextoEnNiveles(textoTotalMaterial, totalNiveles)
+    const baseMat = materialesEnriquecidos[0] || {
+      id: 0,
       dia_organigrama: Number(cuerpo.dia_organigrama || 1),
-      materiales_area: fuente.materiales,
-      modo_fuente: fuente.modo,
+      titulo_documento: promptEfectivo || 'Contenido de Formación',
+      tema_especifico: promptEfectivo || 'Práctica Operativa',
+    }
+
+    const bloquesNiveles = []
+    let temaSugeridoFinal = baseMat.tema_especifico || promptEfectivo
+    let tituloSugeridoFinal = baseMat.titulo_documento || promptEfectivo
+
+    for (let idx = 0; idx < trozos.length; idx += 1) {
+      const numNivel = idx + 1
+      const matNivel = {
+        ...baseMat,
+        contenido_texto: trozos[idx],
+      }
+      const resNivel = await generarJuegoClasicoIa({
+        tipo_juego: cuerpo.tipo_juego,
+        prompt_usuario: `${promptEfectivo} — Nivel ${numNivel} de ${trozos.length}`,
+        nombre_area: fuente.nombreArea,
+        dia_organigrama: Number(cuerpo.dia_organigrama || 1),
+        materiales_area: [matNivel],
+        modo_fuente: fuente.modo,
+      })
+      if (idx === 0) {
+        temaSugeridoFinal = resNivel.tema_sugerido || temaSugeridoFinal
+        tituloSugeridoFinal = resNivel.titulo_sugerido || tituloSugeridoFinal
+      }
+      bloquesNiveles.push({
+        ...resNivel.bloque,
+        id: `${resNivel.bloque.id || 'juego'}_nivel_${numNivel}`,
+        subtitulo: `Nivel ${numNivel} de ${trozos.length} · ${resNivel.bloque.subtitulo || tituloSugeridoFinal}`,
+      })
+    }
+
+    return res.json({
+      tema_sugerido: temaSugeridoFinal,
+      titulo_sugerido: `${tituloSugeridoFinal} (${bloquesNiveles.length} Niveles)`,
+      bloque: bloquesNiveles[0],
+      bloques: bloquesNiveles,
+      total_niveles: bloquesNiveles.length,
     })
-    return res.json(resultado)
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
@@ -1051,6 +1223,17 @@ enrutadorCoordinador.delete('/publicaciones-muro/:id', async (req, res) => {
 // ============================================================================
 function usuarioCoincideConAudiencia(notif, usuario) {
   if (!usuario || usuario.activo === false) return false
+  // Los formadores cuentan con el panel de Visualización de Publicaciones, no reciben bandeja de notificaciones
+  if (usuario.rol === 'formador') return false
+
+  const rolesDestino = Array.isArray(notif.audiencia_roles)
+    ? notif.audiencia_roles.map((r) => String(r || '').trim().toLowerCase()).filter(Boolean)
+    : []
+  if (rolesDestino.includes('ninguno')) return false
+  if (rolesDestino.length > 0 && !rolesDestino.includes(String(usuario.rol || '').toLowerCase())) {
+    return false
+  }
+
   const tipo = String(notif.audiencia_tipo || 'todos').toLowerCase()
   if (tipo === 'todos' || tipo === 'dia' || tipo === 'tema') {
     return true
@@ -1068,7 +1251,7 @@ function usuarioCoincideConAudiencia(notif, usuario) {
   if (tipo === 'area') {
     const areaObj = String(notif.audiencia_area || '').trim().toLowerCase()
     if (!areaObj || areaObj === 'general') return true
-    if (usuario.rol === 'formador' || usuario.rol === 'supervisor') return true
+    if (usuario.rol === 'supervisor') return true
     const areasUsuario = Array.isArray(usuario.areas_asignadas) ? usuario.areas_asignadas : []
     const areaSugerida = String(usuario.area_sugerida_formador || '').trim().toLowerCase()
     if (areasUsuario.length === 0 && !areaSugerida) return true
@@ -1159,6 +1342,67 @@ enrutadorCoordinador.get('/notificaciones-pendientes', async (req, res) => {
   }
 })
 
+enrutadorCoordinador.get('/mis-notificaciones', async (req, res) => {
+  try {
+    const usuarioId = Number(req.query.usuario_id || 0)
+    const identificador = String(req.query.identificador || '').trim()
+
+    let usuario = usuarioId > 0 ? await buscarUsuarioPorId(usuarioId) : null
+    if (!usuario && identificador) {
+      usuario = await buscarUsuarioPorIdentificador(identificador)
+    }
+    if (!usuario || usuario.activo === false || usuario.rol === 'formador') {
+      return res.json({
+        usuario_id: usuario?.id || 0,
+        nombre_completo: usuario?.nombre_completo || '',
+        total_pendientes: 0,
+        total_confirmadas: 0,
+        notificaciones: [],
+      })
+    }
+
+    const [todas, confirmaciones] = await Promise.all([
+      listarNotificacionesUnificadas(),
+      listarConfirmacionesLectura(),
+    ])
+
+    const mapaConfirmaciones = new Map()
+    for (const c of confirmaciones) {
+      if (Number(c.usuario_id) === Number(usuario.id)) {
+        mapaConfirmaciones.set(c.notificacion_clave, c)
+      }
+    }
+
+    const aplicables = todas
+      .filter((n) => usuarioCoincideConAudiencia(n, usuario))
+      .map((n) => {
+        const conf = mapaConfirmaciones.get(n.clave) || null
+        return {
+          ...n,
+          confirmada: Boolean(conf),
+          fecha_confirmacion: conf?.fecha_confirmacion || null,
+        }
+      })
+      .sort((a, b) => {
+        if (a.confirmada !== b.confirmada) return a.confirmada ? 1 : -1
+        return new Date(b.fecha || 0).getTime() - new Date(a.fecha || 0).getTime()
+      })
+
+    const totalPendientes = aplicables.filter((n) => !n.confirmada).length
+    const totalConfirmadas = aplicables.length - totalPendientes
+
+    return res.json({
+      usuario_id: usuario.id,
+      nombre_completo: usuario.nombre_completo,
+      total_pendientes: totalPendientes,
+      total_confirmadas: totalConfirmadas,
+      notificaciones: aplicables,
+    })
+  } catch (error) {
+    return res.status(500).json({ detail: error.message })
+  }
+})
+
 enrutadorCoordinador.post('/notificaciones/:clave/confirmar-lectura', async (req, res) => {
   try {
     const clave = String(req.params.clave || '').trim()
@@ -1235,6 +1479,7 @@ enrutadorCoordinador.post('/notificaciones-alerta', async (req, res) => {
       audiencia_area: cuerpo.audiencia_area || '',
       audiencia_dia: cuerpo.audiencia_dia ? Number(cuerpo.audiencia_dia) : null,
       audiencia_personas: Array.isArray(cuerpo.audiencia_personas) ? cuerpo.audiencia_personas : [],
+      audiencia_roles: Array.isArray(cuerpo.audiencia_roles) ? cuerpo.audiencia_roles : [],
       creado_por: cuerpo.creado_por || 'Formador',
     })
     return res.status(201).json(creada)
@@ -1252,8 +1497,7 @@ enrutadorCoordinador.get('/visualizacion-publicaciones', async (_req, res) => {
     ])
 
     const usuariosActivos = todosUsuarios.filter((u) => u.activo !== false)
-    const aprendicesActivos = usuariosActivos.filter((u) => u.rol === 'aprendiz')
-    const baseDestinatarios = aprendicesActivos.length > 0 ? aprendicesActivos : usuariosActivos
+    const baseDestinatarios = usuariosActivos.filter((u) => u.rol !== 'formador')
 
     const detalle = notificaciones.map((n) => {
       const confsDeEsta = confirmaciones.filter((c) => c.notificacion_clave === n.clave)
