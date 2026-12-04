@@ -113,7 +113,7 @@ function seleccionarSeccion(id: SeccionMenuFormador, deshabilitado?: boolean): v
       </div>
 
       <div v-if="usuarioActual" class="ml-auto flex shrink-0 items-center gap-3.5">
-        <span title="Versión del software" class="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600">1.0</span>
+        <span title="Versión del software" class="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600">1.1</span>
         <span class="rounded-full border px-3 py-1 text-xs font-semibold tracking-wide" :class="datosInsignia.color">{{ datosInsignia.titulo }}</span>
 
         <!-- Campana entre tipo de rol y nombre de usuario para todos los roles excepto Formador -->

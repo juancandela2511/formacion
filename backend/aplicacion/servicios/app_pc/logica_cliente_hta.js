@@ -32,11 +32,20 @@ function bloqueSistemaArchivosYHttp(urlLimpiaJson) {
     function leerTextoArchivo(ruta) {
       if (!fso || !ruta || !fso.FileExists(ruta)) return "";
       try {
-        var archivo = fso.OpenTextFile(ruta, 1, false, -2);
+        var archivo = fso.OpenTextFile(ruta, 1, false, -1);
         var txt = archivo.AtEndOfStream ? "" : archivo.ReadAll();
         archivo.Close();
-        return txt;
-      } catch (e) { return ""; }
+        return String(txt || "").replace(/^\\uFEFF/, "");
+      } catch (e) {
+        try {
+          var archivoAnsi = fso.OpenTextFile(ruta, 1, false, 0);
+          var txtAnsi = archivoAnsi.AtEndOfStream ? "" : archivoAnsi.ReadAll();
+          archivoAnsi.Close();
+          return String(txtAnsi || "").replace(/^\\uFEFF/, "");
+        } catch (e2) {
+          return "";
+        }
+      }
     }
 
     function inicializarSistemaArchivos() {
@@ -54,13 +63,20 @@ function bloqueSistemaArchivosYHttp(urlLimpiaJson) {
         var rutaActual = decodeURIComponent(window.location.pathname || "");
         if (rutaActual.charAt(0) === "/" && rutaActual.charAt(2) === ":") rutaActual = rutaActual.substring(1);
         rutaActual = rutaActual.replace(/\\//g, "\\\\");
-        if (rutaActual && fso.FileExists(rutaActual) && rutaActual.toLowerCase() !== htaInstaladoPath.toLowerCase()) {
+        var esDescargaNueva = rutaActual && fso.FileExists(rutaActual) && rutaActual.toLowerCase() !== htaInstaladoPath.toLowerCase();
+        if (esDescargaNueva) {
           try { fso.CopyFile(rutaActual, htaInstaladoPath, true); } catch (eCopy) {}
+          serverUrl = SERVER_URL_DEFAULT;
           guardarTextoArchivo(serverPath, SERVER_URL_DEFAULT);
+        } else {
+          var srvGuardado = leerTextoArchivo(serverPath).replace(/\\s+/g, "").replace(/\\/+$/, "");
+          if (srvGuardado && /^https?:\\/\\/[a-zA-Z0-9.:_-]+$/i.test(srvGuardado)) {
+            serverUrl = srvGuardado;
+          } else {
+            serverUrl = SERVER_URL_DEFAULT;
+            guardarTextoArchivo(serverPath, SERVER_URL_DEFAULT);
+          }
         }
-        var srvGuardado = leerTextoArchivo(serverPath);
-        if (srvGuardado) serverUrl = srvGuardado.replace(/\\s+/g, "").replace(/\\/+$/, "");
-        else guardarTextoArchivo(serverPath, SERVER_URL_DEFAULT);
 
         var rutaRun = fso.FileExists(htaInstaladoPath) ? htaInstaladoPath : rutaActual;
         if (rutaRun) {
