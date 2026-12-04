@@ -56,8 +56,8 @@ Aquí pintamos el monitor frontal de métricas del Supervisor con gráficos anim
       <!-- Cabecera de Métricas del Supervisor -->
       <div class="flex items-center justify-between border-b border-white/15 pb-2.5">
         <div class="flex items-center gap-2.5">
-          <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-300/40 bg-cyan-400/20 text-lg">
-            📊
+          <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-300/40 bg-cyan-400/20 text-cyan-200">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           </div>
           <div>
             <p class="text-xs font-black uppercase tracking-wider text-cyan-300">

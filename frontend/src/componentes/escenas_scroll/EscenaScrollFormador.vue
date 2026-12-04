@@ -75,7 +75,7 @@ Aquí pintamos el pizarrón verde con marco de madera, útiles de geometría y e
       <!-- Encabezado escrito en tiza blanca en la parte superior del pizarrón -->
       <div class="relative z-10 flex items-center justify-between border-b border-white/25 pb-2 font-serif text-white">
         <span class="text-sm font-bold tracking-wide text-white/95">
-          ✏️ Clase Magistral — {{ nombreUsuario }}
+          Clase Magistral — {{ nombreUsuario }}
         </span>
         <span class="rounded bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white">
           Tiza blanca: {{ Math.round(avance * 100) }}%

@@ -28,20 +28,17 @@ MAPA DEL ARCHIVO: frontend/src/componentes/PortadaCuadernoScroll.vue
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { usarInstaladorAppPc } from '../estados/instalador_app_pc'
 import { usarSesionUsuario } from '../estados/sesion_usuario'
-import LogoContigo from './LogoContigo.vue'
 import EscenaScrollCoordinador from './escenas_scroll/EscenaScrollCoordinador.vue'
 import EscenaScrollEstudiante from './escenas_scroll/EscenaScrollEstudiante.vue'
 import EscenaScrollFormador from './escenas_scroll/EscenaScrollFormador.vue'
 import EscenaScrollSupervisor from './escenas_scroll/EscenaScrollSupervisor.vue'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
-// Aquí leemos el usuario y rol activo, y mantenemos el progreso interpolado a 60 FPS.
 const { usuarioActual, rolActivo, cambiarSeccionFormador } = usarSesionUsuario()
 const { solicitarInstalacionAppPc } = usarInstaladorAppPc()
 const contenedorScrollRef = ref<HTMLElement | null>(null)
 const progresoObjetivo = ref<number>(0)
 const progresoSuave = ref<number>(0)
-const ocultarPortada = ref<boolean>(false)
 let idFrame = 0
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
@@ -65,7 +62,7 @@ const temaPorRol = computed(() => {
     return {
       fondoGradiente:
         'radial-gradient(circle at 68% 45%, rgba(96,165,250,0.32) 0%, rgba(29,78,216,0.92) 48%, #0f2357 100%)',
-      insignia: '👑 Liderazgo Operativo · Estrategia de Equipos Ontime',
+      insignia: 'Liderazgo Operativo · Estrategia de Equipos Ontime',
       titulo1: 'El Liderazgo',
       titulo2: 'Construye Equipos.',
       descripcion:
@@ -76,7 +73,7 @@ const temaPorRol = computed(() => {
     return {
       fondoGradiente:
         'radial-gradient(circle at 68% 45%, rgba(56,189,248,0.32) 0%, rgba(3,105,161,0.92) 48%, #082f49 100%)',
-      insignia: '✏️ Pizarrón Pedagógico Inteligente · Formación & IA',
+      insignia: 'Pizarrón Pedagógico Inteligente · Formación & IA',
       titulo1: 'Enseñar es',
       titulo2: 'Transformar.',
       descripcion:
@@ -87,7 +84,7 @@ const temaPorRol = computed(() => {
     return {
       fondoGradiente:
         'radial-gradient(circle at 68% 45%, rgba(34,211,238,0.28) 0%, rgba(21,44,92,0.94) 48%, #091326 100%)',
-      insignia: '🛡️ Centro de Supervisión 360° · Auditoría & Calidad',
+      insignia: 'Centro de Supervisión 360° · Auditoría & Calidad',
       titulo1: 'Supervisar es',
       titulo2: 'Garantizar Excelencia.',
       descripcion:
@@ -97,7 +94,7 @@ const temaPorRol = computed(() => {
   return {
     fondoGradiente:
       'radial-gradient(circle at 68% 45%, rgba(56,189,248,0.25) 0%, rgba(38,40,122,0.94) 48%, #131547 100%)',
-    insignia: '🎧 Back Office · Contact Center · Operaciones Ontime',
+    insignia: 'Back Office · Contact Center · Operaciones Ontime',
     titulo1: 'El Conocimiento',
     titulo2: 'es Poder.',
     descripcion:
@@ -127,7 +124,7 @@ onBeforeUnmount(() => {
 <!-- [BLOQUE 4 - EXPORTACIÓN / INTERFAZ]:
 Aquí pintamos el escenario sticky con el tono de azul del rol y su animación 3D. -->
 <template>
-  <section v-if="!ocultarPortada" ref="contenedorScrollRef" class="relative h-[250vh] w-full select-none">
+  <section ref="contenedorScrollRef" class="relative h-[250vh] w-full select-none">
     <div
       class="sticky top-14 flex h-[calc(100vh-56px)] w-full flex-col justify-between overflow-hidden px-6 py-7 text-white transition-colors duration-500 sm:px-12"
       :style="{ background: temaPorRol.fondoGradiente }"

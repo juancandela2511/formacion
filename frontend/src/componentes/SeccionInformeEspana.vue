@@ -39,15 +39,22 @@ const nombreGrupo = ref<string>('')
 const observacionCalidad = ref<string>(
   'El personal capacitado cumple con los estándares de calidad y las características solicitadas por cada Coordinador de Ontime.',
 )
+const confirmandoCierre = ref<boolean>(false)
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
-// Aquí emitimos la orden de cierre de ciclo al componente padre.
+// Solicitamos confirmación explícita porque cerrar el ciclo archiva y limpia las sesiones activas.
+function solicitarConfirmacionCierre(): void {
+  if (!nombreGrupo.value.trim()) return
+  confirmandoCierre.value = true
+}
+
 function enviarCierre(): void {
   emitir('cerrarCiclo', {
     nombreGrupo: nombreGrupo.value.trim(),
     observacionCalidad: observacionCalidad.value.trim(),
   })
   nombreGrupo.value = ''
+  confirmandoCierre.value = false
 }
 </script>
 
@@ -70,7 +77,7 @@ Aquí pintamos el generador de cierre y las tarjetas circulares del Informe Ofic
 
       
 
-      <form @submit.prevent="enviarCierre" class="mt-5 space-y-4">
+      <form @submit.prevent="solicitarConfirmacionCierre" class="mt-5 space-y-4">
         <div>
           <label class="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-700">Nombre de  Grupo</label>
           <input v-model="nombreGrupo" type="text" required placeholder="Ej: Promoción Ontime Madrid Q4" class="w-full rounded-full border border-slate-300 px-4 py-3 text-sm" />
@@ -79,8 +86,22 @@ Aquí pintamos el generador de cierre y las tarjetas circulares del Informe Ofic
           <label class="mb-1.5 block text-xs font-extrabold uppercase tracking-wider text-slate-700">Certificación de Calidad </label>
           <textarea v-model="observacionCalidad" rows="3" required class="w-full rounded-3xl border border-slate-300 p-4 text-sm"></textarea>
         </div>
-        <button type="submit" :disabled="cerrando" class="w-full rounded-full bg-gradient-to-r from-[#26287A] to-indigo-600 py-3.5 text-sm font-black text-white shadow-lg hover:from-[#1e2270] hover:to-indigo-700 disabled:opacity-50">
-          {{ cerrando ? 'Cerrando ciclo...' : '✓ Cerrar Ciclo y Emitir Informe España' }}
+
+        <div v-if="confirmandoCierre" class="space-y-2.5 rounded-3xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <p class="font-bold">¿Confirmas el cierre de ciclo para «{{ nombreGrupo }}»?</p>
+          <p class="text-[11px] text-amber-800">Esta acción genera el informe consolidado y reinicia el historial de quices para el siguiente grupo.</p>
+          <div class="flex gap-2">
+            <button type="button" :disabled="cerrando" @click="enviarCierre" class="flex-1 rounded-full bg-rose-600 py-2 text-xs font-black text-white hover:bg-rose-700 disabled:opacity-50">
+              {{ cerrando ? 'Cerrando...' : 'Sí, cerrar ciclo' }}
+            </button>
+            <button type="button" @click="confirmandoCierre = false" class="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700">
+              Cancelar
+            </button>
+          </div>
+        </div>
+
+        <button v-else type="submit" :disabled="cerrando" class="w-full rounded-full bg-gradient-to-r from-[#26287A] to-indigo-600 py-3.5 text-sm font-black text-white shadow-lg hover:from-[#1e2270] hover:to-indigo-700 disabled:opacity-50">
+          {{ cerrando ? 'Cerrando ciclo...' : 'Cerrar Ciclo y Emitir Informe España' }}
         </button>
       </form>
     </section>

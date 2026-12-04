@@ -76,7 +76,9 @@ Aquí pintamos en pantalla el cuaderno 3D con grosor de hojas y tarjetas de Back
         class="absolute flex items-center gap-2.5 rounded-2xl border border-amber-300/60 bg-[#161852]/95 px-3.5 py-2 shadow-xl backdrop-blur-md"
         :style="{ transform: `translate3d(${50 + emergencia * 135}px, ${35 + emergencia * 85}px, 50px) scale(${0.6 + emergencia * 0.4})` }"
       >
-        <span class="text-sm">✉️</span>
+        <span class="rounded-lg bg-amber-400/20 p-1.5 text-amber-300">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        </span>
         <div class="text-left">
           <p class="text-[10px] font-extrabold text-amber-300">BANDEJA CORPORATIVA</p>
           <p class="text-[11px] font-bold text-white">Protocolo Correo &amp; Escalado</p>
@@ -110,7 +112,7 @@ Aquí pintamos en pantalla el cuaderno 3D con grosor de hojas y tarjetas de Back
             </div>
             <div class="space-y-2 text-[9px]">
               <div class="rounded border border-indigo-200 bg-white p-2 font-bold text-[#26287A]">
-                🎧 Llamada / Correo → 🗂️ Triaje B.O. → ✓ Cierre FCR
+                Llamada / Correo → Triaje B.O. → Cierre FCR
               </div>
               <div class="rounded border border-indigo-200 bg-indigo-50/70 p-2 text-slate-700">
                 <strong>Operaciones:</strong> Coca-Cola · Acotral · Siniestros · Facturación · ATC Padua · Recogidas · Top &amp; Premium

@@ -157,16 +157,15 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- Notificación cuando haces clic y te lleva al código -->
     <div
       v-if="ultimoAbierto"
       data-v-inspector-ignorar="true"
-      class="fixed bottom-16 right-4 z-[9999] rounded-xl border border-indigo-400 bg-[#1e2270] px-4 py-2.5 text-xs font-bold text-white shadow-2xl"
+      class="fixed bottom-16 right-4 z-[9999] flex items-center gap-2 rounded-xl border border-indigo-400 bg-[#1e2270] px-4 py-2.5 text-xs font-bold text-white shadow-2xl"
     >
-      🚀 Abriendo en editor: <span class="font-mono text-amber-300">{{ ultimoAbierto }}</span>
+      <svg class="h-3.5 w-3.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m18 16 4-4-4-4M6 8l-4 4 4 4M14.5 4l-5 16" /></svg>
+      <span>Abriendo en editor: <span class="font-mono text-amber-300">{{ ultimoAbierto }}</span></span>
     </div>
 
-    <!-- Botón flotante de Inspector de Código Vue (Solo Desarrollo) -->
     <button
       type="button"
       data-v-inspector-ignorar="true"
@@ -179,7 +178,7 @@ onBeforeUnmount(() => {
           : 'border-white/20 bg-[#1e2270] text-white hover:bg-[#282d8c]'
       "
     >
-      <span>🎯</span>
+      <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></svg>
       <span>
         {{
           inspectorActivo

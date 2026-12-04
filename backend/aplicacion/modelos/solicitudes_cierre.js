@@ -19,6 +19,7 @@
 // La primera línea ejecutiva (`import { ejecutarConsulta, estadoConexionBd } ...`)
 // importa el gestor de consultas SQL y memoria local de Node.js.
 import { ejecutarConsulta, estadoConexionBd } from '../configuracion/base_datos.js'
+import { siguienteIdMemoria } from './usuarios/criptografia_clave.js'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 // Aquí definimos el nombre por defecto para el formador cuando registra observaciones.
@@ -68,7 +69,7 @@ export async function insertarSolicitudPersonal({
   if (!area) throw new Error('El área seleccionada no existe.')
 
   const nueva = {
-    id: estadoConexionBd.memoria.solicitudes_personal.length + 1,
+    id: siguienteIdMemoria(estadoConexionBd.memoria.solicitudes_personal),
     area_id: idArea,
     nombre_area: area.nombre_area,
     coordinador_correo: correo,
@@ -109,7 +110,7 @@ export async function listarTodasLasSolicitudesPersonal() {
 
 export async function insertarObservacionFormador(datos) {
   const aprendizId = Number(datos.aprendiz_id)
-  const dia = Math.min(14, Math.max(1, Number(datos.dia_organigrama || 1)))
+  const dia = Math.min(12, Math.max(1, Number(datos.dia_organigrama || 1)))
   const formadorNombre = String(datos.formador_nombre || NOMBRE_FORMADOR_POR_DEFECTO)
   const fortalezas = String(datos.fortalezas_detectadas || '').trim()
   const aReforzar = String(datos.habilidades_a_reforzar || '').trim()
@@ -126,7 +127,7 @@ export async function insertarObservacionFormador(datos) {
     return res.rows[0]
   }
   const nueva = {
-    id: estadoConexionBd.memoria.observaciones_formador.length + 1,
+    id: siguienteIdMemoria(estadoConexionBd.memoria.observaciones_formador),
     aprendiz_id: aprendizId,
     formador_nombre: formadorNombre,
     dia_organigrama: dia,
@@ -194,7 +195,7 @@ export async function guardarInformeCierreEspana(datos) {
   }
 
   const nuevoInforme = {
-    id: estadoConexionBd.memoria.ciclos_cerrados_espana.length + 1,
+    id: siguienteIdMemoria(estadoConexionBd.memoria.ciclos_cerrados_espana),
     ...datos,
     resumen_personal_json: resumenJson,
     entregas_por_coordinador_json: entregasJson,

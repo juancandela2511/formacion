@@ -2,40 +2,69 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/rutas/rutas_metricas.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Entrega en Node.js + Express los paneles analíticos para Velador (Supervisor),
-//   Formador y Practicante (Aprendiz):
-//   1. `GET /api/metricas/aprendiz/:aprendiz_id`: Reporte individual con cuántas
-//      bien, cuántas mal, diagnósticos específicos por operación, progreso en
-//      los 14 días, evaluación final y observaciones diarias del Formador.
-//   2. `GET /api/metricas/aprendices`: Lista detallada de todos los practicantes.
-//   3. `GET /api/metricas/alertas-formador`: Indica si todos están fallando en
-//      un área específica (señal de que quien debe reforzar la explicación es
-//      el Formador).
-//   4. `GET /api/metricas/resumen-supervisor`: Métricas globales y de profundidad
-//      para el Velador (Supervisor), incluyendo la demanda de personal creada
-//      por los Coordinadores.
+//   Expone los endpoints analíticos para Velador (Supervisor), Formador y
+//   Practicante/Colaborador sin cuellos de botella N+1 en PostgreSQL.
+//
+// ¿Con qué otros archivos se conecta?
+//   - Importa motores desde: `servicios/motor_metricas.js` y `motor_analitica.js`.
+//   - Importa repositorios desde: `modelos/area_material.js`, `evaluacion.js` y `usuario.js`.
 // ==============================================================================
 
 import { Router } from 'express'
-import { listarAreasConMateriales } from '../modelos/area_material.js'
+import {
+  listarAreasConMateriales,
+  listarTodasLasObservaciones,
+} from '../modelos/area_material.js'
+import { listarTodasLasRespuestasRespondidas } from '../modelos/evaluacion.js'
 import {
   RolUsuario,
   buscarUsuarioPorId,
   listarTodosLosUsuarios,
 } from '../modelos/usuario.js'
+import { construirAnaliticaSeniorCompleta } from '../servicios/motor_analitica.js'
 import {
   analizarAlertasGlobalesFormador,
   construirReporteMetricasAprendiz,
 } from '../servicios/motor_metricas.js'
-import { construirAnaliticaSeniorCompleta } from '../servicios/motor_analitica.js'
 
 export const enrutadorMetricas = Router()
 
+// [BLOQUE 1 - HELPER DE CONSTRUCCIÓN DE REPORTES EN LOTE (SIN N+1)]:
+async function construirReportesAprendicesEnLote(usuarios, areasPreCargadas, incluirDiarios) {
+  const [todasRespuestas, todasObservaciones] = await Promise.all([
+    listarTodasLasRespuestasRespondidas(),
+    listarTodasLasObservaciones(),
+  ])
+  const aprendices = usuarios.filter(
+    (u) => u.rol === RolUsuario.APRENDIZ || u.rol === RolUsuario.COLABORADOR,
+  )
+  const reportes = await Promise.all(
+    aprendices.map((aprendiz) =>
+      construirReporteMetricasAprendiz(aprendiz, {
+        incluirDiarios: incluirDiarios ? true : undefined,
+        areasPreCargadas,
+        respuestasPreCargadas: todasRespuestas.filter(
+          (r) => Number(r.aprendiz_id) === Number(aprendiz.id),
+        ),
+        observacionesPreCargadas: todasObservaciones.filter(
+          (o) => Number(o.aprendiz_id) === Number(aprendiz.id),
+        ),
+      }),
+    ),
+  )
+  reportes.sort(
+    (a, b) =>
+      b.puntaje_actual - a.puntaje_actual ||
+      b.mejor_racha_aciertos - a.mejor_racha_aciertos,
+  )
+  return { aprendices, reportes, todasRespuestas }
+}
+
+// [BLOQUE 2 - ENDPOINTS HTTP DE MÉTRICAS Y ANALÍTICA SENIOR]:
 enrutadorMetricas.get('/analitica-senior', async (req, res) => {
   try {
     const incluirDiarios = req.query.incluir_diarios !== 'false'
-    const analitica = await construirAnaliticaSeniorCompleta({ incluirDiarios })
-    return res.json(analitica)
+    return res.json(await construirAnaliticaSeniorCompleta({ incluirDiarios }))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
@@ -45,16 +74,13 @@ enrutadorMetricas.get('/aprendiz/:aprendiz_id', async (req, res) => {
   try {
     const aprendiz = await buscarUsuarioPorId(req.params.aprendiz_id)
     if (!aprendiz) {
-      return res
-        .status(404)
-        .json({ detail: 'No se encontró el practicante solicitado.' })
+      return res.status(404).json({ detail: 'No se encontró el practicante solicitado.' })
     }
     const incluirDiarios =
       req.query.incluir_diarios !== undefined
         ? req.query.incluir_diarios !== 'false'
         : undefined
-    const reporte = await construirReporteMetricasAprendiz(aprendiz, { incluirDiarios })
-    return res.json(reporte)
+    return res.json(await construirReporteMetricasAprendiz(aprendiz, { incluirDiarios }))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
@@ -63,20 +89,14 @@ enrutadorMetricas.get('/aprendiz/:aprendiz_id', async (req, res) => {
 enrutadorMetricas.get('/aprendices', async (req, res) => {
   try {
     const incluirDiarios = req.query.incluir_diarios !== 'false'
-    const usuarios = await listarTodosLosUsuarios()
-    const aprendices = usuarios.filter((u) => u.rol === RolUsuario.APRENDIZ)
-    const reportes = []
-    for (const aprendiz of aprendices) {
-      reportes.push(
-        await construirReporteMetricasAprendiz(aprendiz, {
-          incluirDiarios: incluirDiarios ? true : undefined,
-        }),
-      )
-    }
-    reportes.sort(
-      (a, b) =>
-        b.puntaje_actual - a.puntaje_actual ||
-        b.mejor_racha_aciertos - a.mejor_racha_aciertos,
+    const [usuarios, areas] = await Promise.all([
+      listarTodosLosUsuarios(),
+      listarAreasConMateriales(),
+    ])
+    const { reportes } = await construirReportesAprendicesEnLote(
+      usuarios,
+      areas,
+      incluirDiarios,
     )
     return res.json(reportes)
   } catch (error) {
@@ -87,8 +107,7 @@ enrutadorMetricas.get('/aprendices', async (req, res) => {
 enrutadorMetricas.get('/alertas-formador', async (req, res) => {
   try {
     const incluirDiarios = req.query.incluir_diarios !== 'false'
-    const alertas = await analizarAlertasGlobalesFormador({ incluirDiarios })
-    return res.json(alertas)
+    return res.json(await analizarAlertasGlobalesFormador({ incluirDiarios }))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
@@ -97,27 +116,19 @@ enrutadorMetricas.get('/alertas-formador', async (req, res) => {
 enrutadorMetricas.get('/resumen-supervisor', async (req, res) => {
   try {
     const incluirDiarios = req.query.incluir_diarios !== 'false'
-    const usuarios = await listarTodosLosUsuarios()
-    const areas = await listarAreasConMateriales()
-    const alertasColectivas = await analizarAlertasGlobalesFormador({ incluirDiarios })
-    const areasAltaDemanda = areas
-      .filter((a) => a.alta_demanda_operativa)
-      .map((a) => a.nombre_area)
+    const [usuarios, areas] = await Promise.all([
+      listarTodosLosUsuarios(),
+      listarAreasConMateriales(),
+    ])
+    const { aprendices, reportes, todasRespuestas } =
+      await construirReportesAprendicesEnLote(usuarios, areas, incluirDiarios)
 
-    const aprendices = usuarios.filter((u) => u.rol === RolUsuario.APRENDIZ)
-    const reportes = []
-    for (const ap of aprendices) {
-      reportes.push(
-        await construirReporteMetricasAprendiz(ap, {
-          incluirDiarios: incluirDiarios ? true : undefined,
-        }),
-      )
-    }
-    reportes.sort(
-      (a, b) =>
-        b.puntaje_actual - a.puntaje_actual ||
-        b.mejor_racha_aciertos - a.mejor_racha_aciertos,
-    )
+    const alertasColectivas = await analizarAlertasGlobalesFormador({
+      incluirDiarios,
+      areasPreCargadas: areas,
+      respuestasPreCargadas: todasRespuestas,
+      usuariosPreCargados: usuarios,
+    })
 
     const aprobados = reportes.filter((r) => r.aprobado_para_ingreso).length
     const porcentajeAvance =
@@ -126,8 +137,7 @@ enrutadorMetricas.get('/resumen-supervisor', async (req, res) => {
             (
               reportes.reduce(
                 (acum, r) =>
-                  acum +
-                  Math.min(100, (r.puntaje_actual / Math.max(1, r.puntaje_meta)) * 100),
+                  acum + Math.min(100, (r.puntaje_actual / Math.max(1, r.puntaje_meta)) * 100),
                 0,
               ) / reportes.length
             ).toFixed(1),
@@ -137,28 +147,23 @@ enrutadorMetricas.get('/resumen-supervisor', async (req, res) => {
     const tiemposActivos = reportes
       .filter((r) => r.total_preguntas_respondidas > 0)
       .map((r) => r.promedio_tiempo_segundos)
-
     const promedioTiempoGlobal =
       tiemposActivos.length > 0
         ? Number(
-            (
-              tiemposActivos.reduce((a, b) => a + b, 0) / tiemposActivos.length
-            ).toFixed(1),
+            (tiemposActivos.reduce((a, b) => a + b, 0) / tiemposActivos.length).toFixed(1),
           )
         : 0.0
 
     return res.json({
       total_usuarios: usuarios.length,
-      total_supervisores: usuarios.filter((u) => u.rol === RolUsuario.SUPERVISOR)
-        .length,
-      total_coordinadores: usuarios.filter((u) => u.rol === RolUsuario.COORDINADOR)
-        .length,
+      total_supervisores: usuarios.filter((u) => u.rol === RolUsuario.SUPERVISOR).length,
+      total_coordinadores: usuarios.filter((u) => u.rol === RolUsuario.COORDINADOR).length,
       total_formadores: usuarios.filter((u) => u.rol === RolUsuario.FORMADOR).length,
       total_aprendices: aprendices.length,
       aprendices_aprobados: aprobados,
       porcentaje_avance_general: porcentajeAvance,
       promedio_tiempo_global_segundos: promedioTiempoGlobal,
-      areas_alta_demanda: areasAltaDemanda,
+      areas_alta_demanda: areas.filter((a) => a.alta_demanda_operativa).map((a) => a.nombre_area),
       alertas_formador: alertasColectivas,
       ranking_aprendices: reportes,
     })

@@ -64,7 +64,7 @@ Aquí pintamos en pantalla la escalera ascendente, el líder con bandera y el eq
       <div class="relative z-20 flex items-center justify-between border-b border-white/15 pb-2.5">
         <div>
           <p class="text-xs font-black uppercase tracking-wider text-amber-300">
-            👑 Liderando Equipos Hacia la Meta — {{ nombreUsuario }}
+            Liderando Equipos Hacia la Meta — {{ nombreUsuario }}
           </p>
           <p class="text-[11px] font-semibold text-sky-200">Áreas: {{ etiquetaAreas }}</p>
         </div>
@@ -72,7 +72,7 @@ Aquí pintamos en pantalla la escalera ascendente, el líder con bandera y el eq
           class="rounded-full px-3 py-1 text-[11px] font-extrabold transition-colors"
           :class="llegoALaMeta ? 'bg-emerald-400 text-slate-950 shadow-lg' : 'bg-white/15 text-sky-200'"
         >
-          {{ llegoALaMeta ? '🏆 ¡META ALCANZADA!' : `Ascenso: ${Math.round(avance * 100)}%` }}
+          {{ llegoALaMeta ? '¡META ALCANZADA!' : `Ascenso: ${Math.round(avance * 100)}%` }}
         </span>
       </div>
 

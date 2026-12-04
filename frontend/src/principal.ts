@@ -17,6 +17,7 @@
 // La primera línea ejecutiva (`import { createApp } from 'vue'`) importa la
 // función núcleo de Vue 3 para inicializar la aplicación web reactiva.
 import { createApp } from 'vue'
+import './estilos/sistema_diseno.css'
 import Aplicacion from './Aplicacion.vue'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:

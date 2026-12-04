@@ -1,0 +1,107 @@
+/* ==============================================================================
+   MAPA DEL ARCHIVO: frontend/src/estilos/sistema_diseno.css
+   ------------------------------------------------------------------------------
+   ¿Qué hace exactamente este archivo en el sistema?
+     Define los tokens corporativos de **Contigo Call Center**, la tipografía
+     global, el sistema visual orgánico/circular para paneles operativos fuera
+     del Home 3D, estilos accesibles de foco (`:focus-visible`) y animaciones.
+
+   ¿Con qué otros archivos se conecta?
+     - Importado en el arranque por: `frontend/src/principal.ts`.
+     - Aplicado sobre el contenedor `#panel-operativo-rol` en `Aplicacion.vue`.
+   ============================================================================== */
+
+/* [BLOQUE 1 - TOKENS DE MARCA Y SUPERFICIES]: */
+:root {
+  --contigo-azul: #26287a;
+  --contigo-azul-oscuro: #1d2063;
+  --contigo-azul-suave: #eef2ff;
+  --contigo-acento: #0ea5e9;
+  --contigo-exito: #059669;
+  --contigo-alerta: #d97706;
+  --contigo-peligro: #e11d48;
+  --contigo-superficie: #f8fafc;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  color: #0f172a;
+  background-color: var(--contigo-superficie);
+}
+
+/* [BLOQUE 2 - SISTEMA ORGÁNICO Y CIRCULAR PARA PANELES OPERATIVOS]: */
+.panel-operativo-circular {
+  background:
+    radial-gradient(circle at 12% 15%, rgba(38, 40, 122, 0.06) 0%, transparent 42%),
+    radial-gradient(circle at 88% 22%, rgba(14, 165, 233, 0.07) 0%, transparent 45%),
+    radial-gradient(circle at 50% 88%, rgba(16, 185, 129, 0.05) 0%, transparent 45%),
+    linear-gradient(180deg, #f1f5fd 0%, #f8fafc 45%, #eef2ff 100%);
+}
+
+.panel-operativo-circular .tarjeta-circular,
+.panel-operativo-circular > div > main > section,
+.panel-operativo-circular > div > main > div > section,
+.panel-operativo-circular article {
+  border-radius: 2rem;
+  box-shadow:
+    0 18px 42px -15px rgba(38, 40, 122, 0.09),
+    0 4px 14px -4px rgba(15, 23, 42, 0.04),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+
+.panel-operativo-circular button:not(.btn-sin-capsula) {
+  border-radius: 9999px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.panel-operativo-circular button:not(:disabled):not(.btn-sin-capsula):hover {
+  transform: translateY(-1px);
+}
+
+.panel-operativo-circular button:not(:disabled):not(.btn-sin-capsula):active {
+  transform: translateY(0);
+}
+
+/* [BLOQUE 3 - CONTROLES DE FORMULARIO, FOCO ACCESIBLE Y ANIMACIONES]: */
+.panel-operativo-circular input[type='text'],
+.panel-operativo-circular input[type='search'],
+.panel-operativo-circular input[type='number'],
+.panel-operativo-circular input[type='password'],
+.panel-operativo-circular input[type='url'],
+.panel-operativo-circular select {
+  border-radius: 9999px;
+  padding-left: 1.1rem;
+  padding-right: 1.1rem;
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  box-shadow: inset 0 2px 4px 0 rgba(15, 23, 42, 0.03);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.panel-operativo-circular textarea {
+  border-radius: 1.4rem;
+  padding: 0.9rem 1.15rem;
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+  box-shadow: inset 0 2px 4px 0 rgba(15, 23, 42, 0.03);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.panel-operativo-circular input:focus,
+.panel-operativo-circular select:focus,
+.panel-operativo-circular textarea:focus,
+.panel-operativo-circular button:focus-visible {
+  outline: none;
+  border-color: var(--contigo-azul);
+  box-shadow: 0 0 0 4px rgba(38, 40, 122, 0.14);
+}
+
+.panel-operativo-circular table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.anillo-progreso-circular {
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+}

@@ -2,17 +2,12 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/rutas/rutas_aprendiz.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Implementa en Node.js + Express el flujo de evaluación del Practicante y las
-//   pruebas unitarias diarias configuradas por el Formador:
-//   1. `POST /api/aprendiz/generar-quiz`: Recibe la cantidad de preguntas, el
-//      día del organigrama (Día 1 al 14) o si es la Evaluación Final. Selecciona
-//      el material subido por el Formador para ese día y genera preguntas
-//      aleatorias e interactivas con la IA (fondo de correo corporativo,
-//      arrastrar y soltar elementos de la operación y casos tácticos).
-//   2. `POST /api/aprendiz/responder`: Registra la respuesta y devuelve el
-//      diagnóstico específico de la operación (no genérico).
-//   3. `POST /api/aprendiz/alerta-camara`: Registra cuando la cámara detecta
-//      2 o más personas viendo la pantalla durante un examen y bloquea el quiz.
+//   Implementa el flujo evaluativo del Practicante / Colaborador:
+//   1. `POST /api/aprendiz/generar-quiz`: Selecciona el material del día (1–12)
+//      o tema específico y genera preguntas interactivas en lotes paralelos.
+//   2. `POST /api/aprendiz/responder`: Registra respuestas y promueve
+//      automáticamente `aprendiz` → `colaborador` al aprobar Evaluación Final (>=85%).
+//   3. `POST /api/aprendiz/alerta-camara`: Registra bloqueos de proctoring.
 // ==============================================================================
 
 import { Router } from 'express'
@@ -35,15 +30,16 @@ import {
   registrarAlertaCamaraEnSesion,
 } from '../modelos/evaluacion.js'
 import {
-  actualizarPermisosYRolUsuario,
-  buscarUsuarioPorId,
   PERMISOS_POR_DEFECTO,
   RolUsuario,
+  actualizarPermisosYRolUsuario,
+  buscarUsuarioPorId,
 } from '../modelos/usuario.js'
 import { generarPreguntaConOllama } from '../servicios/servicio_ollama.js'
 
 export const enrutadorAprendiz = Router()
 
+// [BLOQUE 1 - SELECCIÓN PONDERADA DE ÁREAS Y LOTES DE GENERACIÓN]:
 function elegirAreaPonderada(areas, pesos) {
   const sumaTotal = pesos.reduce((a, b) => a + b, 0)
   let umbral = Math.random() * sumaTotal
@@ -54,6 +50,7 @@ function elegirAreaPonderada(areas, pesos) {
   return areas[areas.length - 1]
 }
 
+// [BLOQUE 2 - ENDPOINTS DE EVALUACIÓN Y PROMOCIÓN AUTOMÁTICA]:
 enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
   try {
     const datos = validarPeticionGenerarQuiz(req.body)
@@ -65,7 +62,7 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
     if (areasConMaterial.length === 0) {
       return res.status(400).json({
         detail:
-          'No hay áreas con información cargada aún. El Formador debe subir material al organigrama de 14 días.',
+          'No hay áreas con información cargada aún. El Formador debe subir material al plan de 12 días.',
       })
     }
 
@@ -87,15 +84,11 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
 
     const diaObjetivo = datos.dia_organigrama || 1
     const configEval = await obtenerConfiguracionEvaluaciones()
+    const materialEspecificoId = !datos.es_evaluacion_final
+      ? datos.material_id ||
+        (configEval.modo_quiz_diario === 'tema_especifico' ? configEval.material_diario_id : null)
+      : null
 
-    // Determinamos si se debe evaluar un tema específico (tarjeta subida) o todos los temas del día
-    const materialEspecificoId =
-      !datos.es_evaluacion_final
-        ? datos.material_id ||
-          (configEval.modo_quiz_diario === 'tema_especifico' ? configEval.material_diario_id : null)
-        : null
-
-    // Recolectamos los materiales disponibles del día o del tema específico solicitado
     const materialesGlobalesDelDia = []
     if (!datos.es_evaluacion_final && materialEspecificoId) {
       for (const area of areasConMaterial) {
@@ -107,7 +100,7 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
       }
       if (materialesGlobalesDelDia.length === 0) {
         return res.status(400).json({
-          detail: 'La tarjeta de tema específico seleccionada no fue encontrada en el material cargado. Selecciona un tema subido válido.',
+          detail: 'La tarjeta de tema específico seleccionada no fue encontrada en el material cargado.',
         })
       }
     } else if (!datos.es_evaluacion_final && datos.dia_organigrama) {
@@ -118,11 +111,9 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
           }
         }
       }
-
-      // REGLA ESTRICTA CONTRA INVENCIÓN: Si no hay material subido para ese día, NO usar materiales de otros días ni inventar
       if (materialesGlobalesDelDia.length === 0) {
         return res.status(400).json({
-          detail: `No hay material subido por el Formador para el Día ${datos.dia_organigrama}. La IA no puede inventar preguntas sin información cargada; el Formador debe subir la información en «Contenido & IA».`,
+          detail: `No hay material subido por el Formador para el Día ${datos.dia_organigrama}. La IA no inventa preguntas sin material cargado.`,
         })
       }
     }
@@ -134,52 +125,57 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
       datos.es_evaluacion_final,
     )
 
-    const preguntasCreadas = []
-    for (let indice = 0; indice < datos.cantidad_preguntas; indice += 1) {
-      let areaElegida = null
-      let materialElegido = null
-
-      // Si es quiz diario, usar EXCLUSIVAMENTE los materiales subidos para ese día exacto
+    const planPreguntas = Array.from({ length: datos.cantidad_preguntas }, (_, indice) => {
+      let areaElegida
+      let materialElegido
       if (materialesGlobalesDelDia.length > 0) {
-        const parDelDia =
-          materialesGlobalesDelDia[indice % materialesGlobalesDelDia.length]
-        areaElegida = parDelDia.area
-        materialElegido = parDelDia.material
+        const par = materialesGlobalesDelDia[indice % materialesGlobalesDelDia.length]
+        areaElegida = par.area
+        materialElegido = par.material
       } else {
-        // En evaluación final oficial, seleccionar ponderadamente entre las áreas con material
         areaElegida = elegirAreaPonderada(areasConMaterial, pesosAreas)
-        const materialesCandidatos = areaElegida.materiales || []
-        materialElegido =
-          materialesCandidatos[
-            Math.floor(Math.random() * materialesCandidatos.length)
-          ]
+        const cands = areaElegida.materiales || []
+        materialElegido = cands[Math.floor(Math.random() * cands.length)]
       }
+      return {
+        indice,
+        areaElegida,
+        materialElegido,
+        diaDelMaterial: Number(materialElegido.dia_organigrama || diaObjetivo || 1),
+      }
+    })
 
-      const diaDelMaterial = Number(
-        materialElegido.dia_organigrama || diaObjetivo || 1,
+    // Generación en lotes paralelos de 3 preguntas para reducir latencia sin saturar Ollama
+    const preguntasGeneradas = []
+    for (let i = 0; i < planPreguntas.length; i += 3) {
+      const lote = planPreguntas.slice(i, i + 3)
+      const resultadosLote = await Promise.all(
+        lote.map((item) =>
+          generarPreguntaConOllama({
+            nombre_area: item.areaElegida.nombre_area,
+            habilidades_clave:
+              item.areaElegida.caracteristicas_principales || item.areaElegida.habilidades_clave,
+            tema_especifico: item.materialElegido.tema_especifico,
+            contenido_texto: item.materialElegido.contenido_texto,
+            dia_organigrama: item.diaDelMaterial,
+            numero_orden: item.indice + 1,
+          }).then((preguntaIa) => ({ item, preguntaIa })),
+        ),
       )
+      preguntasGeneradas.push(...resultadosLote)
+    }
 
-      const preguntaIa = await generarPreguntaConOllama({
-        nombre_area: areaElegida.nombre_area,
-        habilidades_clave:
-          areaElegida.caracteristicas_principales || areaElegida.habilidades_clave,
-        tema_especifico: materialElegido.tema_especifico,
-        contenido_texto: materialElegido.contenido_texto,
-        dia_organigrama: diaDelMaterial,
-        numero_orden: indice + 1,
-      })
-
+    const preguntasCreadas = []
+    for (const { item, preguntaIa } of preguntasGeneradas) {
       const guardada = await insertarPreguntaQuiz({
         sesion_id: nuevaSesion.id,
         aprendiz_id: datos.aprendiz_id,
-        area_id: areaElegida.id,
-        nombre_area: areaElegida.nombre_area,
-        dia_organigrama: diaDelMaterial,
+        area_id: item.areaElegida.id,
+        nombre_area: item.areaElegida.nombre_area,
+        dia_organigrama: item.diaDelMaterial,
         es_evaluacion_final: datos.es_evaluacion_final,
         tipo_interaccion: preguntaIa.tipo_interaccion,
-        contexto_interactivo_json: JSON.stringify(
-          preguntaIa.contexto_interactivo || {},
-        ),
+        contexto_interactivo_json: JSON.stringify(preguntaIa.contexto_interactivo || {}),
         habilidad_evaluada: preguntaIa.habilidad_evaluada,
         enunciado_pregunta: preguntaIa.enunciado_pregunta,
         opciones_json: JSON.stringify(preguntaIa.opciones),
@@ -198,10 +194,7 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
 enrutadorAprendiz.post('/responder', async (req, res) => {
   try {
     const cuerpo = req.body || {}
-    const pregunta = await obtenerPreguntaPorIdYAprendiz(
-      cuerpo.pregunta_id,
-      cuerpo.aprendiz_id,
-    )
+    const pregunta = await obtenerPreguntaPorIdYAprendiz(cuerpo.pregunta_id, cuerpo.aprendiz_id)
     if (!pregunta) {
       return res.status(404).json({
         detail: 'No se encontró la pregunta solicitada para este practicante.',
@@ -262,13 +255,12 @@ enrutadorAprendiz.post('/responder', async (req, res) => {
 
 enrutadorAprendiz.post('/alerta-camara', async (req, res) => {
   try {
-    const cuerpo = req.body || {}
-    const sesion = await registrarAlertaCamaraEnSesion(cuerpo.sesion_id)
+    const sesion = await registrarAlertaCamaraEnSesion(req.body?.sesion_id)
     return res.json({
       registrado: true,
       alertas_acumuladas: sesion ? sesion.alertas_camara : 1,
       mensaje:
-        'Cuestionario bloqueado preventivamente por detección de múltiples rostros frente a la pantalla.',
+        'Cuestionario bloqueado preventivamente por anomalía de supervisión o múltiples rostros en pantalla.',
     })
   } catch (error) {
     return res.status(400).json({ detail: error.message })

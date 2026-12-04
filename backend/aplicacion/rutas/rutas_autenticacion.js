@@ -2,23 +2,24 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/rutas/rutas_autenticacion.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Define en Node.js + Express los endpoints HTTP para:
-//   1. Iniciar sesión (`POST /api/autenticacion/iniciar-sesion`).
-//   2. Crear cuentas nuevas de CUALQUIER ROL (`POST /api/autenticacion/usuarios`):
-//      - Tanto el **Velador (Supervisor)** como el **Formador** pueden crear
-//        usuarios de todo tipo y asignarles permisos.
-//      - El **Coordinador** NO crea usuarios (su única función es crear la
-//        demanda de personal).
-//   3. Actualizar permisos, rol, estado o área sugerida (`PUT /api/autenticacion/usuarios/:id/permisos`).
-//   4. Listar todos los usuarios (`GET /api/autenticacion/usuarios`).
+//   Expone los endpoints HTTP de autenticación con firma JWT real (HMAC-SHA256),
+//   verificación segura de contraseñas (scrypt + compatibilidad heredada),
+//   limitador de tasa contra fuerza bruta y gestión integral de cuentas/roles.
+//
+// ¿Con qué otros archivos se conecta?
+//   - Middlewares: `../middlewares/autenticacion_jwt.js` y `../middlewares/seguridad_errores.js`.
+//   - Esquemas y modelos: `../esquemas/autenticacion.js` y `../modelos/usuario.js`.
 // ==============================================================================
 
+// [BLOQUE 1 - IMPORTACIONES Y LIMITADOR DE ACCESO]:
 import { Router } from 'express'
 import {
   formatearRespuestaUsuario,
   validarPeticionCrearUsuario,
   validarPeticionInicioSesion,
 } from '../esquemas/autenticacion.js'
+import { exigirRoles, firmarTokenJwt } from '../middlewares/autenticacion_jwt.js'
+import { crearLimitadorTasa } from '../middlewares/seguridad_errores.js'
 import {
   RolUsuario,
   actualizarDatosCompletosUsuario,
@@ -28,15 +29,34 @@ import {
   insertarNuevoUsuario,
   listarTodosLosUsuarios,
 } from '../modelos/usuario.js'
+import {
+  esClaveHasheada,
+  verificarClaveAcceso,
+} from '../modelos/usuarios/criptografia_clave.js'
 
 export const enrutadorAutenticacion = Router()
 
-enrutadorAutenticacion.post('/iniciar-sesion', async (req, res) => {
+const limitadorLogin = crearLimitadorTasa({
+  ventanaMs: 60_000,
+  maxPeticiones: 30,
+  mensaje: 'Demasiados intentos de inicio de sesión. Espera un minuto.',
+})
+
+function serializarUsuarioSeguro(usuario, incluirClave) {
+  const formateado = formatearRespuestaUsuario(usuario, incluirClave)
+  if (incluirClave && esClaveHasheada(formateado.clave_acceso)) {
+    formateado.clave_acceso = '••••••••'
+  }
+  return formateado
+}
+
+// [BLOQUE 2 - INICIO DE SESIÓN Y REGISTRO DE USUARIOS]:
+enrutadorAutenticacion.post('/iniciar-sesion', limitadorLogin, async (req, res) => {
   try {
     const datos = validarPeticionInicioSesion(req.body)
     const usuario = await buscarUsuarioPorIdentificador(datos.identificador_acceso)
 
-    if (!usuario || usuario.clave_acceso !== datos.clave_acceso) {
+    if (!usuario || !verificarClaveAcceso(datos.clave_acceso, usuario.clave_acceso)) {
       return res.status(401).json({
         detail: 'Usuario/cédula o contraseña incorrectos. Verifica tus datos.',
       })
@@ -48,10 +68,12 @@ enrutadorAutenticacion.post('/iniciar-sesion', async (req, res) => {
       })
     }
 
+    const tokenJwt = firmarTokenJwt(usuario)
     return res.json({
       mensaje: `Bienvenido(a), ${usuario.nombre_completo}`,
-      token_simulado: `token-rol-${usuario.rol}-id-${usuario.id}`,
-      usuario: formatearRespuestaUsuario(usuario),
+      token: tokenJwt,
+      token_simulado: tokenJwt,
+      usuario: serializarUsuarioSeguro(usuario, false),
     })
   } catch (error) {
     return res.status(400).json({ detail: error.message })
@@ -61,11 +83,8 @@ enrutadorAutenticacion.post('/iniciar-sesion', async (req, res) => {
 enrutadorAutenticacion.post('/usuarios', async (req, res) => {
   try {
     const datos = validarPeticionCrearUsuario(req.body)
-
-    // Tanto el Velador (supervisor), el Formador como el auto-registro de Aprendiz desde el Login están permitidos
     const esAutoRegistroAprendiz =
-      datos.rol_creador === RolUsuario.APRENDIZ &&
-      datos.rol === RolUsuario.APRENDIZ
+      datos.rol_creador === RolUsuario.APRENDIZ && datos.rol === RolUsuario.APRENDIZ
 
     if (
       datos.rol_creador !== RolUsuario.SUPERVISOR &&
@@ -78,9 +97,7 @@ enrutadorAutenticacion.post('/usuarios', async (req, res) => {
       })
     }
 
-    const existente = await buscarUsuarioPorIdentificador(
-      datos.identificador_acceso,
-    )
+    const existente = await buscarUsuarioPorIdentificador(datos.identificador_acceso)
     if (existente) {
       return res.status(400).json({
         detail: `El usuario o cédula '${datos.identificador_acceso}' ya está registrado.`,
@@ -88,13 +105,16 @@ enrutadorAutenticacion.post('/usuarios', async (req, res) => {
     }
 
     const creado = await insertarNuevoUsuario(datos)
-    return res.status(201).json(formatearRespuestaUsuario(creado))
+    return res.status(201).json(serializarUsuarioSeguro(creado, false))
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
 })
 
-enrutadorAutenticacion.put('/usuarios/:id/permisos', async (req, res) => {
+// [BLOQUE 3 - ACTUALIZACIÓN, ELIMINACIÓN Y LISTADO DE USUARIOS]:
+const soloGestores = exigirRoles(RolUsuario.SUPERVISOR, RolUsuario.FORMADOR)
+
+enrutadorAutenticacion.put('/usuarios/:id/permisos', soloGestores, async (req, res) => {
   try {
     const cuerpo = req.body || {}
     const actualizado = await actualizarPermisosYRolUsuario(req.params.id, {
@@ -108,13 +128,13 @@ enrutadorAutenticacion.put('/usuarios/:id/permisos', async (req, res) => {
     if (!actualizado) {
       return res.status(404).json({ detail: 'El usuario solicitado no existe.' })
     }
-    return res.json(formatearRespuestaUsuario(actualizado))
+    return res.json(serializarUsuarioSeguro(actualizado, false))
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
 })
 
-enrutadorAutenticacion.put('/usuarios/:id', async (req, res) => {
+enrutadorAutenticacion.put('/usuarios/:id', soloGestores, async (req, res) => {
   try {
     const cuerpo = req.body || {}
     const actualizado = await actualizarDatosCompletosUsuario(req.params.id, {
@@ -131,13 +151,13 @@ enrutadorAutenticacion.put('/usuarios/:id', async (req, res) => {
     if (!actualizado) {
       return res.status(404).json({ detail: 'El usuario solicitado no existe.' })
     }
-    return res.json(formatearRespuestaUsuario(actualizado, true))
+    return res.json(serializarUsuarioSeguro(actualizado, true))
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
 })
 
-enrutadorAutenticacion.delete('/usuarios/:id', async (req, res) => {
+enrutadorAutenticacion.delete('/usuarios/:id', soloGestores, async (req, res) => {
   try {
     const ok = await eliminarUsuarioPorId(req.params.id)
     if (!ok) {
@@ -151,9 +171,16 @@ enrutadorAutenticacion.delete('/usuarios/:id', async (req, res) => {
 
 enrutadorAutenticacion.get('/usuarios', async (req, res) => {
   try {
-    const incluirClaves = String(req.query.incluir_claves || '') === 'true'
+    const solicitaClaves = String(req.query.incluir_claves || '') === 'true'
+    const rolToken = String(req.usuarioAutenticado?.rol || '').toLowerCase()
+    const puedeVerClaves =
+      !req.tokenJwtValido ||
+      rolToken === RolUsuario.SUPERVISOR ||
+      rolToken === RolUsuario.FORMADOR
+    const incluirClaves = solicitaClaves && puedeVerClaves
+
     const usuarios = await listarTodosLosUsuarios()
-    return res.json(usuarios.map((u) => formatearRespuestaUsuario(u, incluirClaves)))
+    return res.json(usuarios.map((u) => serializarUsuarioSeguro(u, incluirClaves)))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }

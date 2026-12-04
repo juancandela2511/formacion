@@ -11,6 +11,7 @@
 // ==============================================================================
 
 import { ejecutarConsulta, estadoConexionBd } from '../configuracion/base_datos.js'
+import { siguienteIdMemoria } from './usuarios/criptografia_clave.js'
 
 export const SQL_CREAR_TABLAS_EVALUACION = `
 CREATE TABLE IF NOT EXISTS sesiones_quiz (
@@ -89,7 +90,7 @@ export async function crearSesionQuiz(
     return res.rows[0]
   }
   const nueva = {
-    id: estadoConexionBd.memoria.sesiones_quiz.length + 1,
+    id: siguienteIdMemoria(estadoConexionBd.memoria.sesiones_quiz),
     aprendiz_id: Number(aprendizId),
     cantidad_preguntas: Number(cantidadPreguntas),
     dia_organigrama: Number(diaOrganigrama || 1),
@@ -151,7 +152,7 @@ export async function insertarPreguntaQuiz(datos) {
     return res.rows[0]
   }
   const nueva = {
-    id: estadoConexionBd.memoria.preguntas_respondidas.length + 1,
+    id: siguienteIdMemoria(estadoConexionBd.memoria.preguntas_respondidas),
     ...datos,
     dia_organigrama: dia,
     es_evaluacion_final: esFinal,

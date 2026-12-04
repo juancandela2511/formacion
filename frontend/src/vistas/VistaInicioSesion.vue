@@ -60,7 +60,7 @@ async function procesarInicioSesion(): Promise<void> {
   cargando.value = true
   try {
     const res = await clienteApi.iniciarSesion(identificadorAcceso.value.trim(), claveAcceso.value)
-    guardarSesionUsuario(res.usuario)
+    guardarSesionUsuario(res.usuario, res.token || res.token_simulado)
   } catch (e) {
     mensajeError.value = e instanceof Error ? e.message : 'No fue posible iniciar sesión.'
   } finally {
@@ -80,7 +80,7 @@ async function procesarRegistroAprendiz(): Promise<void> {
       rol_creador: 'aprendiz',
     })
     const sesion = await clienteApi.iniciarSesion(cedulaNuevoAprendiz.value.trim(), claveNuevoAprendiz.value)
-    guardarSesionUsuario(sesion.usuario)
+    guardarSesionUsuario(sesion.usuario, sesion.token || sesion.token_simulado)
   } catch (e) {
     mensajeErrorRegistro.value = e instanceof Error ? e.message : 'No fue posible completar el registro.'
   } finally {
