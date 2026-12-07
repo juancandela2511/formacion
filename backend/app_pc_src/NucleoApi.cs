@@ -23,7 +23,7 @@ namespace ContigoNotificacionesPC
     public static class NucleoApi
     {
         public const string VersionApp = "1.0.0";
-        public const string UrlDefecto = "http://127.0.0.1:8000";
+        public const string UrlDefecto = "http://192.168.220.77:8091";
 
         public static string AppDir;
         public static string SessionPath;
@@ -100,6 +100,14 @@ namespace ContigoNotificacionesPC
             TokenActual = token ?? "";
             var payload = new Dictionary<string, object> { { "usuario", usuario }, { "token", TokenActual } };
             File.WriteAllText(SessionPath, Json.Serialize(payload), Encoding.UTF8);
+        }
+
+        /// <summary>Borra la sesión guardada para permitir cambiar de cuenta o servidor.</summary>
+        public static void LimpiarSesion()
+        {
+            SesionUsuario = null;
+            TokenActual = "";
+            try { if (File.Exists(SessionPath)) File.Delete(SessionPath); } catch { }
         }
 
         /// <summary>Normaliza localhost a 127.0.0.1 para evitar bloqueos IPv6 en Windows 11.</summary>
