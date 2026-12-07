@@ -2,28 +2,23 @@
 MAPA DEL ARCHIVO: frontend/src/componentes/creador_ia/EstudioBloquesInteractivosIa.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
-  Permite al Formador generar módulos completos de Bloques Interactivos con IA
-  (`clienteApi.generarJuegoIa`: retos prácticos, ordenar pasos, emparejar
-  conceptos y lecturas), previsualizar cada bloque generado y publicarlos con
-  `SelectorDestinatariosNotificacion` (`audiencia_roles`).
+  Permite al Formador generar módulos completos de Bloques Interactivos con IA,
+  previsualizar cada bloque generado y publicarlos con `SelectorDestinatariosNotificacion`.
 
 ¿Con qué otros archivos se conecta?
-  - Importa `clienteApi` desde `../../servicios/cliente_api`.
+  - Usa la lógica del estudio desde: `./usar_estudio_bloques_ia.ts`.
   - Importa `SelectorFuenteConocimientoIa` y `SelectorDestinatariosNotificacion`.
   - Es utilizado por `CreadorContenidoIa.vue`.
 ============================================================================= -->
 
 <script setup lang="ts">
-// [BLOQUE 1 - IMPORTACIONES]:
-import { computed, ref } from 'vue'
-import { usarSesionUsuario } from '../../estados/sesion_usuario'
-import { clienteApi } from '../../servicios/cliente_api'
-import type { AreaCapacitacion, BloqueContenidoInteractivo } from '../../tipos/modelos'
+// [BLOQUE 1 - IMPORTACIONES Y CONTRATOS]:
+import type { AreaCapacitacion } from '../../tipos/modelos'
 import SelectorDestinatariosNotificacion from '../SelectorDestinatariosNotificacion.vue'
 import SelectorFuenteConocimientoIa from './SelectorFuenteConocimientoIa.vue'
-import type { ModoFuenteContenido, TarjetaContenidoDisponible } from './tipos_y_fuentes_creador'
+import type { TarjetaContenidoDisponible } from './tipos_y_fuentes_creador'
+import { usarEstudioBloquesIa } from './usar_estudio_bloques_ia'
 
-// [BLOQUE 2 - PROPIEDADES Y EVENTOS]:
 const props = defineProps<{
   areas: AreaCapacitacion[]
   tarjetas: TarjetaContenidoDisponible[]
@@ -36,103 +31,35 @@ const emit = defineEmits<{
   (e: 'error', mensaje: string): void
 }>()
 
-const { usuarioActual } = usarSesionUsuario()
-
-// [BLOQUE 3 - ESTADO REACTIVO Y GENERACIÓN DE BLOQUES IA]:
-const modoFuente = ref<ModoFuenteContenido>('material_especifico')
-const tarjetaUid = ref('')
-const nombreArchivo = ref('')
-const textoArchivo = ref('')
-const areaId = ref<number>(0)
-const diaOrganigrama = ref<number>(1)
-const instruccionExtra = ref('')
-const generando = ref(false)
-const publicando = ref(false)
-const supervisado = ref(false)
-const rolesNotificacion = ref<string[]>(['aprendiz'])
-const retroalimentarIa = ref(false)
-
-const borrador = ref<{
-  titulo: string
-  tema: string
-  bloques: BloqueContenidoInteractivo[]
-} | null>(null)
-
-const modosDisponibles: Array<{ id: ModoFuenteContenido; etiqueta: string }> = [
-  { id: 'material_especifico', etiqueta: 'Tarjeta IA' },
-  { id: 'arrastrar_archivo', etiqueta: 'Archivo PDF/TXT' },
-  { id: 'solo_prompt', etiqueta: 'Instrucción libre' },
-]
-
-const areaActual = computed(() => props.areas.find((a) => a.id === areaId.value) || null)
-const tarjetaActiva = computed(() => props.tarjetas.find((t) => t.uid === tarjetaUid.value) || null)
-
-const instruccionCompuesta = computed(() => {
-  const foco = instruccionExtra.value.trim()
-  if (modoFuente.value === 'material_especifico' && tarjetaActiva.value) {
-    const base = `${tarjetaActiva.value.titulo_documento} (${tarjetaActiva.value.tema_especifico}):\n${tarjetaActiva.value.contenido_texto.slice(0, 5000)}`
-    return foco ? `${foco}\n\nBasado estrictamente en:\n${base}` : base
-  }
-  if (modoFuente.value === 'arrastrar_archivo' && textoArchivo.value.trim()) {
-    const base = textoArchivo.value.trim().slice(0, 5000)
-    return foco ? `${foco}\n\nDocumento (${nombreArchivo.value}):\n${base}` : base
-  }
-  return foco
-})
-
-async function generarBloquesVistaPrevia(): Promise<void> {
-  if (!instruccionCompuesta.value.trim() || generando.value) return
-  emit('error', '')
-  supervisado.value = false
-  generando.value = true
-  try {
-    const res = await clienteApi.generarJuegoIa({
-      instruccion: instruccionCompuesta.value,
-      nombre_area: areaActual.value?.nombre_area || tarjetaActiva.value?.nombre_area || 'General',
-      dia_organigrama: diaOrganigrama.value,
-    })
-    borrador.value = {
-      titulo: res.titulo_sugerido,
-      tema: res.tema_sugerido,
-      bloques: res.bloques || [],
-    }
-  } catch (e) {
-    emit('error', e instanceof Error ? e.message : 'No fue posible generar los bloques interactivos.')
-  } finally {
-    generando.value = false
-  }
-}
-
-async function publicarBloques(): Promise<void> {
-  if (!borrador.value || !supervisado.value || publicando.value) return
-  publicando.value = true
-  emit('error', '')
-  try {
-    await clienteApi.crearContenidoBloques({
-      area_id: areaId.value || props.areas[0]?.id || 1,
-      nombre_area: areaActual.value?.nombre_area || 'General',
-      dia_organigrama: diaOrganigrama.value,
-      tema: borrador.value.tema,
-      titulo: borrador.value.titulo,
-      creado_por: usuarioActual.value?.nombre_completo || 'Formador',
-      retroalimentar_ia: retroalimentarIa.value,
-      audiencia_roles: [...rolesNotificacion.value],
-      bloques: borrador.value.bloques,
-    })
-    const tituloPublicado = borrador.value.titulo
-    borrador.value = null
-    instruccionExtra.value = ''
-    supervisado.value = false
-    emit('bloquesPublicados', `Módulo interactivo «${tituloPublicado}» publicado en Contenido por Bloques.`)
-  } catch (e) {
-    emit('error', e instanceof Error ? e.message : 'Error al publicar los bloques interactivos.')
-  } finally {
-    publicando.value = false
-  }
-}
+const {
+  modoFuente,
+  tarjetaUid,
+  nombreArchivo,
+  textoArchivo,
+  areaId,
+  diaOrganigrama,
+  instruccionExtra,
+  generando,
+  publicando,
+  supervisado,
+  rolesNotificacion,
+  retroalimentarIa,
+  borrador,
+  modosDisponibles,
+  instruccionCompuesta,
+  generarBloquesVistaPrevia,
+  publicarBloques,
+} = usarEstudioBloquesIa(
+  () => props.areas,
+  () => props.tarjetas,
+  {
+    onPublicado: (msg) => emit('bloquesPublicados', msg),
+    onError: (msg) => emit('error', msg),
+  },
+)
 </script>
 
-<!-- [BLOQUE 4 - INTERFAZ DEL ESTUDIO DE BLOQUES INTERACTIVOS]: -->
+<!-- [BLOQUE 2 - INTERFAZ DEL ESTUDIO DE BLOQUES INTERACTIVOS]: -->
 <template>
   <div class="grid gap-6 xl:grid-cols-12">
     <div class="space-y-4 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm xl:col-span-5">

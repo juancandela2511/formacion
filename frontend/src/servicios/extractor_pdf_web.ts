@@ -2,20 +2,18 @@
 // MAPA DEL ARCHIVO: frontend/src/servicios/extractor_pdf_web.ts
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Usa el motor oficial **PDF.js de Mozilla** en el navegador para extraer el
-//   100% del contenido textual de TODAS las páginas de cualquier PDF (Canva,
-//   Chrome, PowerPoint, Word, Google Slides, infografías y tarjetas en 2 o más
-//   columnas), usando segmentación espacial 2D para NO mezclar columnas vecinas
-//   y mantener cada tarjeta/párrafo unido y coherente para la IA.
+//   Carga dinámicamente PDF.js de Mozilla en el navegador y extrae el contenido
+//   textual de todas las páginas de cualquier PDF preservando columnas y tarjetas.
+//
+// ¿Con qué otros archivos se conecta?
+//   - Delega la segmentación espacial 2D a: `./pdf/reconstructor_bloques_pdf.ts`.
+//   - Consumido por: `../vistas/formador/GestorMaterialCerebroIa.vue`.
 // ==============================================================================
 
-interface PdfJsTextItem {
-  str?: string
-  width?: number
-  height?: number
-  hasEOL?: boolean
-  transform?: number[]
-}
+import {
+  reconstruirBloquesEspaciales,
+  type PdfJsTextItem,
+} from './pdf/reconstructor_bloques_pdf'
 
 interface PdfJsLib {
   GlobalWorkerOptions: { workerSrc: string }
@@ -30,24 +28,9 @@ interface PdfJsLib {
   }
 }
 
-interface SegmentoTexto {
-  y: number
-  xInicio: number
-  xFin: number
-  alto: number
-  texto: string
-}
-
-interface BloqueColumna {
-  xInicio: number
-  xFin: number
-  ySuperior: number
-  yInferior: number
-  lineas: string[]
-}
-
 let promesaPdfJs: Promise<PdfJsLib | null> | null = null
 
+// Inyecta un script externo en el documento si no existe previamente.
 function cargarScriptExterno(url: string): Promise<boolean> {
   return new Promise((resolver) => {
     const existente = document.querySelector(`script[src="${url}"]`)
@@ -64,6 +47,7 @@ function cargarScriptExterno(url: string): Promise<boolean> {
   })
 }
 
+// Carga y cachea la librería PDF.js desde CDNs oficiales con respaldo automático.
 async function obtenerPdfJs(): Promise<PdfJsLib | null> {
   const win = window as unknown as { pdfjsLib?: PdfJsLib }
   if (win.pdfjsLib) return win.pdfjsLib
@@ -95,135 +79,7 @@ async function obtenerPdfJs(): Promise<PdfJsLib | null> {
   return promesaPdfJs
 }
 
-function reconstruirBloquesEspaciales(
-  itemsCrudos: PdfJsTextItem[],
-  anchoPagina: number,
-): string[] {
-  const items = itemsCrudos
-    .filter((it) => typeof it.str === 'string' && it.str.trim().length > 0)
-    .map((it) => {
-      const x = Array.isArray(it.transform) ? Number(it.transform[4] || 0) : 0
-      const y = Array.isArray(it.transform) ? Number(it.transform[5] || 0) : 0
-      const alto = Math.max(
-        8,
-        Number(it.height || (Array.isArray(it.transform) ? Math.abs(it.transform[0] || 12) : 12)),
-      )
-      const ancho = Math.max(0, Number(it.width || String(it.str || '').length * (alto * 0.45)))
-      return {
-        x,
-        xFin: x + ancho,
-        y,
-        alto,
-        texto: String(it.str || '').trim(),
-      }
-    })
-
-  if (items.length === 0) return []
-
-  // 1. Agrupar en renglones por coordenada Y cercana
-  const renglones: Array<{ y: number; items: typeof items }> = []
-  for (const it of items) {
-    let r = renglones.find((row) => Math.abs(row.y - it.y) <= Math.max(4, it.alto * 0.45))
-    if (!r) {
-      r = { y: it.y, items: [] }
-      renglones.push(r)
-    }
-    r.items.push(it)
-  }
-
-  // 2. Dentro de cada renglón, separar en segmentos si hay un hueco horizontal grande (dos columnas / dos tarjetas lado a lado)
-  const umbralBrechaColumna = Math.max(42, anchoPagina * 0.065)
-  const segmentos: SegmentoTexto[] = []
-
-  renglones.sort((a, b) => b.y - a.y)
-  for (const row of renglones) {
-    row.items.sort((a, b) => a.x - b.x)
-    let actual: SegmentoTexto | null = null
-
-    for (const it of row.items) {
-      if (!actual) {
-        actual = {
-          y: row.y,
-          xInicio: it.x,
-          xFin: it.xFin,
-          alto: it.alto,
-          texto: it.texto,
-        }
-        continue
-      }
-
-      const brecha = it.x - actual.xFin
-      if (brecha > umbralBrechaColumna) {
-        segmentos.push(actual)
-        actual = {
-          y: row.y,
-          xInicio: it.x,
-          xFin: it.xFin,
-          alto: it.alto,
-          texto: it.texto,
-        }
-      } else {
-        actual.texto = `${actual.texto} ${it.texto}`.replace(/\s+/g, ' ').trim()
-        actual.xFin = Math.max(actual.xFin, it.xFin)
-        actual.alto = Math.max(actual.alto, it.alto)
-      }
-    }
-    if (actual) segmentos.push(actual)
-  }
-
-  // 3. Agrupar segmentos verticalmente cercanos que pertenecen a la misma columna/tarjeta
-  const bloques: BloqueColumna[] = []
-  for (const seg of segmentos) {
-    // Buscar un bloque abierto justo encima que coincida en rango horizontal (misma columna/tarjeta)
-    let candidato: BloqueColumna | null = null
-    let menorDistanciaY = Infinity
-
-    for (const b of bloques) {
-      const distY = b.yInferior - seg.y
-      if (distY < -2 || distY > Math.max(36, seg.alto * 3.1)) continue
-
-      // Comprobar solapamiento horizontal o alineación de margen izquierdo similar
-      const solapaX = Math.min(b.xFin, seg.xFin) - Math.max(b.xInicio, seg.xInicio)
-      const mismoMargenIzq = Math.abs(b.xInicio - seg.xInicio) <= 38
-      const anchoSeg = Math.max(1, seg.xFin - seg.xInicio)
-
-      if ((solapaX > anchoSeg * 0.25 || mismoMargenIzq) && distY < menorDistanciaY) {
-        // Evitar unir una columna estrecha con un bloque de ancho completo si hay gran desplazamiento
-        const centroB = (b.xInicio + b.xFin) / 2
-        const centroSeg = (seg.xInicio + seg.xFin) / 2
-        if (Math.abs(centroB - centroSeg) <= Math.max(180, anchoPagina * 0.35)) {
-          menorDistanciaY = distY
-          candidato = b
-        }
-      }
-    }
-
-    if (candidato) {
-      candidato.lineas.push(seg.texto)
-      candidato.yInferior = Math.min(candidato.yInferior, seg.y)
-      candidato.xInicio = Math.min(candidato.xInicio, seg.xInicio)
-      candidato.xFin = Math.max(candidato.xFin, seg.xFin)
-    } else {
-      bloques.push({
-        xInicio: seg.xInicio,
-        xFin: seg.xFin,
-        ySuperior: seg.y,
-        yInferior: seg.y,
-        lineas: [seg.texto],
-      })
-    }
-  }
-
-  // 4. Ordenar bloques en orden natural de lectura: banda vertical (arriba -> abajo) y dentro de la misma banda izquierda -> derecha
-  bloques.sort((a, b) => {
-    const mismaBanda = Math.abs(a.ySuperior - b.ySuperior) <= 28
-    if (mismaBanda) return a.xInicio - b.xInicio
-    return b.ySuperior - a.ySuperior
-  })
-
-  return bloques.map((b) => b.lineas.join('\n').trim()).filter(Boolean)
-}
-
+// Extrae y reconstruye el texto completo de todas las páginas de un buffer PDF.
 export async function extraerTextoPdfCompletoConPdfJs(
   datos: ArrayBuffer | Uint8Array,
 ): Promise<{ texto: string; paginas: number }> {

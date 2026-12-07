@@ -2,15 +2,15 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/rutas/coordinador/rutas_notificaciones_pc.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Sub-enrutador Express de notificaciones en tiempo real, trazabilidad de
-//   lecturas para Formadores/Veladores y descarga de la App de Escritorio PC:
-//   - Filtrado por `audiencia_roles` (todos los roles excepto `'formador'`).
-//   - Bandeja web (`/mis-notificaciones`), cola App PC (`/notificaciones-pendientes`),
-//     confirmación (`/confirmar-lectura`), alertas y borrado.
+//   Sub-enrutador Express para notificaciones en tiempo real, trazabilidad de
+//   lectura, verificación de compatibilidad de versión y descarga de la App PC
+//   local (`Contigo_Notificaciones_PC.hta`).
 //
 // ¿Con qué otros archivos se conecta?
 //   - Montado por: `backend/aplicacion/rutas/rutas_coordinador.js`.
-//   - Importa `generarAppPcHta` desde: `../../servicios/generador_app_pc.js`.
+//   - Importa servicios desde: `../../servicios/generador_app_pc.js`,
+//     `../../servicios/app_pc/version_app_pc.js` y
+//     `../../servicios/app_pc/motor_notificaciones_pc.js`.
 // ==============================================================================
 
 import fs from 'node:fs'
@@ -21,79 +21,25 @@ import {
   eliminarNotificacionPorClave,
   eliminarPublicacionMuroPorId,
   insertarPublicacionMuro,
-  listarConfirmacionesLectura,
-  listarNotificacionesUnificadas,
   listarPublicacionesMuro,
   registrarConfirmacionLectura,
 } from '../../modelos/area_material.js'
+import { buscarUsuarioPorId, buscarUsuarioPorIdentificador } from '../../modelos/usuario.js'
 import {
-  buscarUsuarioPorId,
-  buscarUsuarioPorIdentificador,
-  listarTodosLosUsuarios,
-} from '../../modelos/usuario.js'
-import { generarAppPcHta } from '../../servicios/generador_app_pc.js'
+  construirReporteVisualizacionPublicaciones,
+  obtenerBandejaWebUsuario,
+  obtenerPendientesUsuario,
+  resolverUsuarioNotif,
+} from '../../servicios/app_pc/motor_notificaciones_pc.js'
+import {
+  construirUrlServidorDesdeReq,
+  evaluarCompatibilidadAppPc,
+} from '../../servicios/app_pc/version_app_pc.js'
+import { generarAppPcCmd } from '../../servicios/generador_app_pc.js'
 
 export const enrutadorNotificacionesPc = Router()
 
-const DIR_ACTUAL_RUTAS = path.dirname(fileURLToPath(import.meta.url))
-const RUTA_EXE_APP_PC = path.resolve(
-  DIR_ACTUAL_RUTAS,
-  '../../../publico/Contigo_Notificaciones_PC.exe',
-)
-
-// [BLOQUE 1 - MOTOR DE COINCIDENCIA DE AUDIENCIA POR ROLES Y ÁREA]:
-function usuarioCoincideConAudiencia(notif, usuario, opciones = {}) {
-  const { incluirFormador = false } = opciones
-  if (!usuario || usuario.activo === false) return false
-
-  const rolesDestino = Array.isArray(notif.audiencia_roles)
-    ? notif.audiencia_roles.map((r) => String(r || '').trim().toLowerCase()).filter(Boolean)
-    : []
-  if (rolesDestino.includes('ninguno')) return false
-
-  if (usuario.rol === 'formador') {
-    return Boolean(incluirFormador)
-  }
-
-  if (rolesDestino.length > 0 && !rolesDestino.includes(String(usuario.rol || '').toLowerCase())) {
-    return false
-  }
-
-  const tipo = String(notif.audiencia_tipo || 'todos').toLowerCase()
-  if (tipo === 'todos' || tipo === 'dia' || tipo === 'tema') return true
-
-  if (tipo === 'personas') {
-    const personas = Array.isArray(notif.audiencia_personas) ? notif.audiencia_personas : []
-    if (personas.length === 0) return true
-    const nom = String(usuario.nombre_completo || '').trim().toLowerCase()
-    const ident = String(usuario.identificador_acceso || '').trim().toLowerCase()
-    return personas.some((p) => {
-      const pl = String(p || '').trim().toLowerCase()
-      return pl && (pl === nom || pl === ident || nom.includes(pl))
-    })
-  }
-
-  if (tipo === 'area') {
-    const areaObj = String(notif.audiencia_area || '').trim().toLowerCase()
-    if (!areaObj || areaObj === 'general' || usuario.rol === 'supervisor') return true
-    const areasUsuario = Array.isArray(usuario.areas_asignadas) ? usuario.areas_asignadas : []
-    const areaSugerida = String(usuario.area_sugerida_formador || '').trim().toLowerCase()
-    if (areasUsuario.length === 0 && !areaSugerida) return true
-    return areasUsuario.some((a) => String(a || '').trim().toLowerCase() === areaObj) || areaSugerida === areaObj
-  }
-
-  return true
-}
-
-async function resolverUsuarioNotif(req) {
-  const usuarioId = Number(req.query.usuario_id || 0)
-  const identificador = String(req.query.identificador || '').trim()
-  let usuario = usuarioId > 0 ? await buscarUsuarioPorId(usuarioId) : null
-  if (!usuario && identificador) usuario = await buscarUsuarioPorIdentificador(identificador)
-  return usuario
-}
-
-// [BLOQUE 2 - MURO COMPATIBILIDAD Y DESCARGA APP PC]:
+// [BLOQUE 1 - MURO, DESCARGA APP PC LOCAL Y COMPATIBILIDAD DE VERSIÓN]:
 enrutadorNotificacionesPc.get('/publicaciones-muro', async (_req, res) => {
   try {
     return res.json(await listarPublicacionesMuro())
@@ -110,9 +56,7 @@ enrutadorNotificacionesPc.post('/publicaciones-muro', async (req, res) => {
     const tieneAdjunto =
       cuerpo.tipo_adjunto && cuerpo.tipo_adjunto !== 'solo_texto' && Number(cuerpo.referencia_id || 0) > 0
     if (!tieneTexto && !tieneImagen && !tieneAdjunto) {
-      return res.status(400).json({
-        detail: 'Agrega texto, imagen o adjunta un recurso antes de publicar.',
-      })
+      return res.status(400).json({ detail: 'Agrega texto, imagen o adjunta un recurso antes de publicar.' })
     }
     return res.status(201).json(await insertarPublicacionMuro(cuerpo))
   } catch (error) {
@@ -130,42 +74,56 @@ enrutadorNotificacionesPc.delete('/publicaciones-muro/:id', async (req, res) => 
   }
 })
 
+const DIR_ACTUAL_RUTAS = path.dirname(fileURLToPath(import.meta.url))
+const RUTA_EXE_APP_PC = path.resolve(
+  DIR_ACTUAL_RUTAS,
+  '../../../publico/Contigo_Notificaciones_PC.exe',
+)
+
+// Entrega el ejecutable nativo compilado `.exe` (TopMost real) si existe; sino respaldo `.cmd`.
 enrutadorNotificacionesPc.get('/descargar-app-pc', (req, res) => {
   try {
     if (fs.existsSync(RUTA_EXE_APP_PC)) {
       res.setHeader('Content-Type', 'application/octet-stream')
       res.setHeader('Content-Disposition', 'attachment; filename="Contigo_Notificaciones_PC.exe"')
+      res.setHeader('Cache-Control', 'no-store')
       return res.sendFile(RUTA_EXE_APP_PC)
     }
-    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim()
-    const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost:8000').split(',')[0].trim()
-    const contenidoHta = generarAppPcHta(`${proto}://${host}`)
-    res.setHeader('Content-Type', 'application/hta; charset=utf-8')
-    res.setHeader('Content-Disposition', 'attachment; filename="Contigo_Notificaciones_PC.hta"')
-    return res.send(Buffer.from(contenidoHta, 'utf8'))
+    const contenidoCmd = generarAppPcCmd(construirUrlServidorDesdeReq(req))
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+    res.setHeader('Content-Disposition', 'attachment; filename="Contigo_Notificaciones_PC.cmd"')
+    res.setHeader('Cache-Control', 'no-store')
+    return res.send(Buffer.from(contenidoCmd, 'utf8'))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
 })
 
-// [BLOQUE 3 - BANDEJA DE NOTIFICACIONES, CONFIRMACIÓN Y VISUALIZACIÓN]:
+// Verifica compatibilidad de versión entre la App PC local y la plataforma web.
+enrutadorNotificacionesPc.get('/app-pc/version', (req, res) => {
+  try {
+    const versionCliente = req.query.version_app || req.headers['x-app-pc-version'] || ''
+    return res.json(evaluarCompatibilidadAppPc(versionCliente, construirUrlServidorDesdeReq(req)))
+  } catch (error) {
+    return res.status(500).json({ detail: error.message })
+  }
+})
+
+// [BLOQUE 2 - BANDEJA DE NOTIFICACIONES, CONFIRMACIÓN Y VISUALIZACIÓN]:
 enrutadorNotificacionesPc.get('/notificaciones-pendientes', async (req, res) => {
   try {
+    const versionCliente = req.query.version_app || req.headers['x-app-pc-version'] || ''
+    const compatibilidad = evaluarCompatibilidadAppPc(versionCliente, construirUrlServidorDesdeReq(req))
     const usuario = await resolverUsuarioNotif(req)
-    if (!usuario || usuario.activo === false) return res.json({ notificaciones: [] })
+    if (!usuario || usuario.activo === false) return res.json({ compatibilidad, notificaciones: [] })
 
-    const [todas, confirmaciones] = await Promise.all([
-      listarNotificacionesUnificadas(),
-      listarConfirmacionesLectura(),
-    ])
-    const clavesConfirmadas = new Set(
-      confirmaciones.filter((c) => Number(c.usuario_id) === Number(usuario.id)).map((c) => c.notificacion_clave),
-    )
-    const pendientes = todas
-      .filter((n) => !clavesConfirmadas.has(n.clave) && usuarioCoincideConAudiencia(n, usuario, { incluirFormador: true }))
-      .sort((a, b) => new Date(a.fecha || 0).getTime() - new Date(b.fecha || 0).getTime())
-
-    return res.json({ usuario_id: usuario.id, nombre_completo: usuario.nombre_completo, notificaciones: pendientes })
+    const pendientes = await obtenerPendientesUsuario(usuario)
+    return res.json({
+      usuario_id: usuario.id,
+      nombre_completo: usuario.nombre_completo,
+      compatibilidad,
+      notificaciones: pendientes,
+    })
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
@@ -183,30 +141,7 @@ enrutadorNotificacionesPc.get('/mis-notificaciones', async (req, res) => {
         notificaciones: [],
       })
     }
-
-    const [todas, confirmaciones] = await Promise.all([
-      listarNotificacionesUnificadas(),
-      listarConfirmacionesLectura(),
-    ])
-    const mapaConf = new Map(
-      confirmaciones.filter((c) => Number(c.usuario_id) === Number(usuario.id)).map((c) => [c.notificacion_clave, c]),
-    )
-    const aplicables = todas
-      .filter((n) => usuarioCoincideConAudiencia(n, usuario))
-      .map((n) => {
-        const conf = mapaConf.get(n.clave) || null
-        return { ...n, confirmada: Boolean(conf), fecha_confirmacion: conf?.fecha_confirmacion || null }
-      })
-      .sort((a, b) => (a.confirmada !== b.confirmada ? (a.confirmada ? 1 : -1) : new Date(b.fecha || 0).getTime() - new Date(a.fecha || 0).getTime()))
-
-    const totalPendientes = aplicables.filter((n) => !n.confirmada).length
-    return res.json({
-      usuario_id: usuario.id,
-      nombre_completo: usuario.nombre_completo,
-      total_pendientes: totalPendientes,
-      total_confirmadas: aplicables.length - totalPendientes,
-      notificaciones: aplicables,
-    })
+    return res.json(await obtenerBandejaWebUsuario(usuario))
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
@@ -286,47 +221,7 @@ enrutadorNotificacionesPc.post('/notificaciones-alerta', async (req, res) => {
 
 enrutadorNotificacionesPc.get('/visualizacion-publicaciones', async (_req, res) => {
   try {
-    const [notificaciones, confirmaciones, todosUsuarios] = await Promise.all([
-      listarNotificacionesUnificadas(),
-      listarConfirmacionesLectura(),
-      listarTodosLosUsuarios(),
-    ])
-    const baseDestinatarios = todosUsuarios.filter((u) => u.activo !== false && u.rol !== 'formador')
-
-    const confirmacionesDestinatarios = confirmaciones.filter(
-      (c) => String(c.rol || '').toLowerCase() !== 'formador',
-    )
-
-    const detalle = notificaciones.map((n) => {
-      const confs = confirmacionesDestinatarios.filter((c) => c.notificacion_clave === n.clave)
-      const idsConf = new Set(confs.map((c) => Number(c.usuario_id)))
-      const esperados = baseDestinatarios.filter((u) => usuarioCoincideConAudiencia(n, u))
-      const pendientes = esperados
-        .filter((u) => !idsConf.has(Number(u.id)))
-        .map((u) => ({
-          usuario_id: Number(u.id),
-          identificador_acceso: u.identificador_acceso,
-          nombre_completo: u.nombre_completo,
-          rol: u.rol,
-          area: u.area_sugerida_formador || (Array.isArray(u.areas_asignadas) && u.areas_asignadas[0]) || 'General',
-        }))
-      const extraConfirmados = confs.filter((c) => !esperados.some((d) => Number(d.id) === Number(c.usuario_id))).length
-      const totalEsperados = Math.max(confs.length, esperados.length + extraConfirmados)
-      return {
-        ...n,
-        confirmados: confs,
-        pendientes,
-        total_confirmados: confs.length,
-        total_destinatarios: totalEsperados,
-        porcentaje_lectura: totalEsperados > 0 ? Math.min(100, Math.round((confs.length / totalEsperados) * 100)) : 0,
-      }
-    })
-
-    return res.json({
-      total_publicaciones: detalle.length,
-      total_confirmaciones_globales: confirmacionesDestinatarios.length,
-      publicaciones: detalle,
-    })
+    return res.json(await construirReporteVisualizacionPublicaciones())
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }

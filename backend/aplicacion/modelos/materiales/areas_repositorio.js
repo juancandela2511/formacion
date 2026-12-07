@@ -2,44 +2,33 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/modelos/materiales/areas_repositorio.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Gestiona operaciones CRUD para `areas_capacitacion` y `materiales_estudio`
-//   en PostgreSQL 16 y respaldo en memoria local, normalizando materiales y
-//   garantizando persistencia real al actualizar prioridades de áreas.
+//   Gestiona operaciones CRUD para `areas_capacitacion` en PostgreSQL 16 y
+//   respaldo en memoria local, integrando solicitudes y materiales de estudio
+//   normalizados y re-exportando el alta/eliminación de materiales.
 //
 // ¿Con qué otros archivos se conecta?
 //   - Importa `ejecutarConsulta` y `estadoConexionBd` de: `../../configuracion/base_datos.js`.
 //   - Importa `siguienteIdMemoria` de: `../usuarios/criptografia_clave.js`.
+//   - Importa y re-exporta materiales desde: `./materiales_estudio_repositorio.js`.
 //   - Re-exportado por: `backend/aplicacion/modelos/area_material.js`.
 // ==============================================================================
 
 import { ejecutarConsulta, estadoConexionBd } from '../../configuracion/base_datos.js'
 import { siguienteIdMemoria } from '../usuarios/criptografia_clave.js'
+import {
+  eliminarMaterialEstudioPorId,
+  insertarMaterialEstudio,
+  normalizarMaterial,
+} from './materiales_estudio_repositorio.js'
+
+export { eliminarMaterialEstudioPorId, insertarMaterialEstudio }
 
 // [BLOQUE 1 - CONSULTA CONSOLIDADA DE ÁREAS, CUPOS Y MATERIALES IA]:
-function normalizarMaterial(m) {
-  let areasAplicacion = Array.isArray(m.areas_aplicacion) ? m.areas_aplicacion : []
-  if (!areasAplicacion.length && m.areas_aplicacion_json) {
-    try {
-      const parsed = JSON.parse(m.areas_aplicacion_json)
-      if (Array.isArray(parsed)) areasAplicacion = parsed
-    } catch {
-      areasAplicacion = []
-    }
-  }
-  const palabrasStr = Array.isArray(m.palabras_clave)
-    ? m.palabras_clave.join(', ')
-    : String(m.palabras_clave || '')
-  return {
-    ...m,
-    dia_organigrama: Number(m.dia_organigrama || 1),
-    es_transversal: Boolean(m.es_transversal),
-    areas_aplicacion: areasAplicacion,
-    subtema: String(m.subtema || ''),
-    palabras_clave: palabrasStr,
-    tipo_documento_objetivo: String(m.tipo_documento_objetivo || ''),
-  }
-}
 
+/**
+ * Lista todas las áreas de capacitación enriquecidas con sus solicitudes y materiales.
+ * @returns {Promise<Array<object>>} Áreas con cupos consolidados, solicitudes y materiales.
+ */
 export async function listarAreasConMateriales() {
   const [areasRaw, matRaw, solRaw] = estadoConexionBd.usandoPostgres
     ? [
@@ -81,6 +70,11 @@ export async function listarAreasConMateriales() {
   })
 }
 
+/**
+ * Busca un área de capacitación por su nombre exacto sin distinguir mayúsculas.
+ * @param {string} nombreArea - Nombre del área a buscar.
+ * @returns {Promise<object|null>} Registro del área o `null` si no existe.
+ */
 export async function buscarAreaPorNombre(nombreArea) {
   const limpio = String(nombreArea || '').trim().toLowerCase()
   if (estadoConexionBd.usandoPostgres) {
@@ -98,6 +92,12 @@ export async function buscarAreaPorNombre(nombreArea) {
 }
 
 // [BLOQUE 2 - CREACIÓN Y EDICIÓN DE ÁREAS DE CAPACITACIÓN]:
+
+/**
+ * Inserta una nueva área de capacitación en PostgreSQL o memoria local.
+ * @param {object} datos - Configuración inicial del área a crear.
+ * @returns {Promise<object>} Área creada con colecciones vacías de solicitudes y materiales.
+ */
 export async function insertarAreaCapacitacion(datos) {
   const cupos = Math.max(0, Number(datos.cupos_requeridos ?? 0))
   const carac = String(
@@ -143,6 +143,12 @@ export async function insertarAreaCapacitacion(datos) {
   return { ...nueva, solicitudes: [], materiales: [] }
 }
 
+/**
+ * Renombra un área de capacitación y sincroniza el nombre en sus solicitudes asociadas.
+ * @param {number|string} areaId - ID del área a renombrar.
+ * @param {string} nuevoNombre - Nuevo nombre del área (mínimo 2 caracteres).
+ * @returns {Promise<{area: object, nombre_anterior: string}|null>} Resultado o `null`.
+ */
 export async function editarNombreAreaCapacitacion(areaId, nuevoNombre) {
   const idNum = Number(areaId)
   const limpio = String(nuevoNombre || '').trim()
@@ -177,6 +183,12 @@ export async function editarNombreAreaCapacitacion(areaId, nuevoNombre) {
   return { area, nombre_anterior: nombreAnterior }
 }
 
+/**
+ * Actualiza demanda operativa, prioridad de refuerzo y cupos requeridos de un área.
+ * @param {number|string} areaId - ID del área a actualizar.
+ * @param {object} [datos={}] - Campos de prioridad a modificar.
+ * @returns {Promise<object|null>} Área actualizada o `null` si no existe.
+ */
 export async function modificarPrioridadArea(areaId, datos = {}) {
   const idNum = Number(areaId)
   if (!idNum) return null
@@ -223,81 +235,4 @@ export async function modificarPrioridadArea(areaId, datos = {}) {
     area.cupos_requeridos = Math.max(0, Number(datos.cupos_requeridos))
   }
   return area
-}
-
-// [BLOQUE 3 - ALTA Y ELIMINACIÓN DE MATERIALES IA]:
-export async function insertarMaterialEstudio(datos) {
-  const areaId = Number(datos.area_id)
-  const dia = Math.min(12, Math.max(1, Number(datos.dia_organigrama || 1)))
-  const tipoRecurso = datos.tipo_recurso || 'texto'
-  const nombreArchivo = datos.nombre_archivo || ''
-  const archivoBase64 = datos.archivo_base64 || ''
-  const esTransversal = Boolean(datos.es_transversal)
-  const areasAplicacion = Array.isArray(datos.areas_aplicacion) ? datos.areas_aplicacion : []
-  const subtema = String(datos.subtema || '').trim()
-  const palabrasClaveStr = Array.isArray(datos.palabras_clave)
-    ? datos.palabras_clave.map((s) => String(s).trim()).filter(Boolean).join(', ')
-    : String(datos.palabras_clave || '').trim()
-  const tipoDocObjetivo = String(datos.tipo_documento_objetivo || '').trim()
-
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      `INSERT INTO materiales_estudio (area_id, dia_organigrama, titulo_documento, tema_especifico, contenido_texto, tipo_recurso, nombre_archivo, archivo_base64, es_transversal, areas_aplicacion_json, subtema, palabras_clave, tipo_documento_objetivo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
-      [
-        areaId,
-        dia,
-        datos.titulo_documento,
-        datos.tema_especifico,
-        datos.contenido_texto,
-        tipoRecurso,
-        nombreArchivo,
-        archivoBase64,
-        esTransversal,
-        JSON.stringify(areasAplicacion),
-        subtema,
-        palabrasClaveStr,
-        tipoDocObjetivo,
-      ],
-    )
-    return { ...res.rows[0], areas_aplicacion: areasAplicacion }
-  }
-
-  const nuevo = {
-    id: siguienteIdMemoria(estadoConexionBd.memoria.materiales_estudio),
-    area_id: areaId,
-    dia_organigrama: dia,
-    titulo_documento: datos.titulo_documento,
-    tema_especifico: datos.tema_especifico,
-    contenido_texto: datos.contenido_texto,
-    tipo_recurso: tipoRecurso,
-    nombre_archivo: nombreArchivo,
-    archivo_base64: archivoBase64,
-    es_transversal: esTransversal,
-    areas_aplicacion: areasAplicacion,
-    subtema,
-    palabras_clave: palabrasClaveStr,
-    tipo_documento_objetivo: tipoDocObjetivo,
-    fecha_carga: new Date().toISOString(),
-  }
-  estadoConexionBd.memoria.materiales_estudio.push(nuevo)
-  return nuevo
-}
-
-export async function eliminarMaterialEstudioPorId(materialId) {
-  const idNum = Number(materialId)
-  if (!idNum) return false
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      'DELETE FROM materiales_estudio WHERE id = $1 RETURNING id',
-      [idNum],
-    )
-    return res.rowCount > 0
-  }
-  const idx = estadoConexionBd.memoria.materiales_estudio.findIndex(
-    (m) => Number(m.id) === idNum,
-  )
-  if (idx === -1) return false
-  estadoConexionBd.memoria.materiales_estudio.splice(idx, 1)
-  return true
 }

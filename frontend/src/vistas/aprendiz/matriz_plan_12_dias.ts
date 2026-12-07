@@ -7,8 +7,8 @@
 //   evaluación teórico-práctica eliminatoria.
 //
 // ¿Con qué otros archivos se conecta?
-//   - Consumido por: `../../componentes/quices/SelectorMatrizEvaluaciones.vue`,
-//     `../../componentes/ModuloQuicesFormador.vue` y `./RutaProgreso12Dias.vue`.
+//   - Consumido por: `../../componentes/quices/SelectorMatrizEvaluaciones.vue`
+//     y `../../componentes/ModuloQuicesFormador.vue`.
 // ==============================================================================
 
 // [BLOQUE 1 - CONTRATOS CURRICULARES]:

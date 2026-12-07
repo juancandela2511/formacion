@@ -4,11 +4,12 @@
 // ¿Qué hace exactamente este archivo en el sistema?
 //   Implementa el asistente técnico "Chat con Simon" bajo política estricta de
 //   cero invención y respuestas directas al grano (con viñetas estructuradas
-//   o definición puntual), utilizando el proveedor IA unificado o búsqueda por
-//   tarjetas de sección en el texto subido como respaldo.
+//   o definición puntual), utilizando el proveedor IA unificado o el generador
+//   local por tarjetas de sección como respaldo.
 //
 // ¿Con qué otros archivos se conecta?
 //   - Importa utilidades de búsqueda desde: `./buscador_fuentes_ia.js`.
+//   - Importa respaldo local desde: `./tutor_respuesta_local.js`.
 //   - Importa `generarTextoIaUnificado` desde: `../proveedor_ia.js`.
 //   - Re-exportado por: `backend/aplicacion/servicios/servicio_ollama.js`.
 // ==============================================================================
@@ -19,124 +20,19 @@ import {
   normalizarTextoBuscador,
   puntuarMaterialesPorConsulta,
 } from './buscador_fuentes_ia.js'
+import { construirRespuestaTutorLocal } from './tutor_respuesta_local.js'
 
-// [BLOQUE 1 - RESPUESTA LOCAL ESTRUCTURADA DESDE TARJETAS DEL DOCUMENTO]:
-function construirRespuestaTutorLocal({
-  preguntaLimpia,
-  palabrasClave = [],
-  seleccionFinal = [],
-  fuentesUsadas = [],
-  historialMensajes = [],
-}) {
-  if (!seleccionFinal.length) {
-    return {
-      respuesta: `No hay información subida sobre «${preguntaLimpia}».`,
-      motor_ia: 'Control Estricto Anti-Invención',
-      total_documentos_consultados: 0,
-      fuentes: [],
-    }
-  }
-
-  const textoHistorial = Array.isArray(historialMensajes)
-    ? historialMensajes.slice(-2).map((h) => String(h.texto || '')).join(' ')
-    : ''
-
-  const mat = seleccionFinal[0]
-  const textoLimpio = String(mat.contenido_texto || '')
-    .replace(/^\[[^\]]+\]:\s*/g, '')
-    .trim()
-
-  const bloques = textoLimpio
-    .split(/\r?\n\s*\r?\n+/)
-    .map((b) => b.split(/\r?\n+/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean))
-    .filter((b) => b.length > 0)
-
-  const tituloNorm = normalizarTextoBuscador(mat.titulo_documento || '')
-  const palabrasEspecificas = palabrasClave.filter((p) => !tituloNorm.includes(p))
-  const palabrasPrioritarias =
-    palabrasEspecificas.length > 0 ? palabrasEspecificas : palabrasClave
-
-  let indiceBloqueMejor = -1
-  let mejorPuntajeBloque = 0
-  for (let i = 0; i < bloques.length; i += 1) {
-    const primeraLineaNorm = normalizarTextoBuscador(bloques[i][0] || '')
-    const todoBloqueNorm = normalizarTextoBuscador(bloques[i].join(' '))
-    let pts = 0
-    for (const pal of palabrasPrioritarias) {
-      if (primeraLineaNorm.includes(pal)) pts += 6
-      else if (todoBloqueNorm.includes(pal)) pts += 3
-    }
-    for (const pal of palabrasClave) {
-      if (todoBloqueNorm.includes(pal)) pts += 1
-    }
-    if (pts > mejorPuntajeBloque) {
-      mejorPuntajeBloque = pts
-      indiceBloqueMejor = i
-    }
-  }
-
-  const esEncabezadoSeccion = (arrLineas) => {
-    const unido = arrLineas.join(' ').trim()
-    return (
-      arrLineas.length <= 2 &&
-      unido.length <= 45 &&
-      !/[.!?]$/.test(unido) &&
-      (/^(estados|seccion|sección|modulo|módulo|paso|fase|tipo|tipos|categor)/i.test(unido) ||
-        arrLineas.length === 2)
-    )
-  }
-
-  const formatearBloque = (arrLineas) =>
-    arrLineas.length === 1
-      ? `• ${arrLineas[0]}`
-      : `• ${arrLineas[0]}: ${arrLineas.slice(1).join(' ')}`
-
-  let salidaLineas = []
-  if (indiceBloqueMejor >= 0) {
-    const bloqueHit = bloques[indiceBloqueMejor]
-    const pareceSeccion =
-      esEncabezadoSeccion(bloqueHit) ||
-      /cuales|cuáles|lista|todos|menciona|dime los|que estados|qué estados/i.test(preguntaLimpia)
-
-    if (pareceSeccion && indiceBloqueMejor < bloques.length - 1) {
-      salidaLineas.push(bloqueHit.join(' '))
-      for (let j = indiceBloqueMejor + 1; j < bloques.length; j += 1) {
-        const textoB = bloques[j].join(' ')
-        if (
-          /^(estados\s+(iniciales|transitorios|finales)|¡ya conoces)/i.test(textoB) &&
-          !palabrasPrioritarias.some((p) => normalizarTextoBuscador(textoB).includes(p))
-        ) {
-          break
-        }
-        salidaLineas.push(formatearBloque(bloques[j]))
-        if (salidaLineas.length >= 40) break
-      }
-    } else {
-      salidaLineas.push(formatearBloque(bloqueHit))
-    }
-  } else if (textoHistorial) {
-    const palsHist = normalizarTextoBuscador(textoHistorial)
-      .split(/\s+/)
-      .filter((p) => p.length >= 4)
-    salidaLineas = bloques
-      .filter((b) => palsHist.some((p) => normalizarTextoBuscador(b.join(' ')).includes(p)))
-      .slice(0, 20)
-      .map(formatearBloque)
-  }
-
-  if (salidaLineas.length === 0) {
-    salidaLineas = bloques.slice(0, 25).map(formatearBloque)
-  }
-
-  return {
-    respuesta: salidaLineas.join('\n'),
-    motor_ia: 'Tutor IA Directo (Sin Relleno)',
-    total_documentos_consultados: seleccionFinal.length,
-    fuentes: fuentesUsadas,
-  }
-}
-
-// [BLOQUE 2 - ORQUESTACIÓN DE CHAT CON SIMON CON CONFIANZA DOCUMENTAL]:
+/**
+ * Orquesta la conversación directa del tutor IA validando estrictamente las fuentes subidas.
+ * @param {object} params - Parámetros de la consulta del usuario y contexto documental.
+ * @param {string} params.mensaje_usuario - Pregunta o solicitud del usuario.
+ * @param {string} [params.nombre_usuario='Usuario'] - Nombre visible del usuario.
+ * @param {string} [params.area_filtro=''] - Filtro opcional por nombre de área.
+ * @param {number} [params.dia_filtro=0] - Filtro opcional por día del organigrama.
+ * @param {Array<object>} [params.materiales_activos=[]] - Materiales disponibles en el sistema.
+ * @param {Array<object>} [params.historial_mensajes=[]] - Historial reciente del chat.
+ * @returns {Promise<object>} Respuesta del tutor con motor utilizado y fuentes consultadas.
+ */
 export async function conversarConTutorIaOllama({
   mensaje_usuario,
   nombre_usuario = 'Usuario',
@@ -148,7 +44,7 @@ export async function conversarConTutorIaOllama({
   const preguntaLimpia = String(mensaje_usuario || '').trim()
   if (!preguntaLimpia) throw new Error('Escribe una pregunta o consulta para la IA.')
 
-  const primerNombre = (limpiarNombreHumano(nombre_usuario).split(' ')[0] || 'compañero')
+  const primerNombre = limpiarNombreHumano(nombre_usuario).split(' ')[0] || 'compañero'
   let materialesContexto = Array.isArray(materiales_activos) ? materiales_activos : []
 
   if (area_filtro) {
@@ -192,7 +88,9 @@ export async function conversarConTutorIaOllama({
   if (relevantes.length === 0 && (palabrasClave.length > 0 || diaPreguntado > 0)) {
     const temasDisponibles = Array.from(
       new Set(materialesContexto.map((m) => `Día ${m.dia_organigrama}: ${m.tema_especifico}`)),
-    ).slice(0, 6).join(' · ')
+    )
+      .slice(0, 6)
+      .join(' · ')
     return {
       respuesta: `No encontré información subida en el sistema sobre «${preguntaLimpia}». No voy a inventar datos que no estén documentados.\n\nTemas actualmente cargados en este filtro: ${temasDisponibles || 'Sin temas coincidentes'}.`,
       motor_ia: 'Control Estricto Anti-Invención',
@@ -221,7 +119,10 @@ export async function conversarConTutorIaOllama({
     .join('\n\n---\n\n')
 
   const historialTexto = Array.isArray(historial_mensajes)
-    ? historial_mensajes.slice(-6).map((h) => `${h.emisor === 'ia' ? 'IA' : primerNombre}: ${h.texto}`).join('\n')
+    ? historial_mensajes
+        .slice(-6)
+        .map((h) => `${h.emisor === 'ia' ? 'IA' : primerNombre}: ${h.texto}`)
+        .join('\n')
     : ''
 
   const promptChat = `Eres un asistente técnico directo y preciso. Respondes a ${primerNombre}.

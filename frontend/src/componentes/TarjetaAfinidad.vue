@@ -2,12 +2,13 @@
 MAPA DEL ARCHIVO: frontend/src/componentes/TarjetaAfinidad.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
-  Muestra el análisis de rendimiento, diagnósticos específicos de operación y
-  observaciones del Formador para un Practicante, permitiendo profundizar más a
-  fondo si el Supervisor o el Formador lo necesitan.
+  Muestra el análisis de rendimiento, anillo circular de progreso, medallones
+  clave e interruptor de Quiz Diario para un Practicante, delegando el detalle
+  ampliado al subcomponente `DetalleProfundoAfinidad.vue`.
 
 ¿Con qué otros archivos se conecta?
-  - Importa `ReporteMetricasAprendiz` desde: `frontend/src/tipos/modelos.ts`.
+  - Importa `ReporteMetricasAprendiz` desde: `../tipos/modelos.ts`.
+  - Renderiza `./afinidad/DetalleProfundoAfinidad.vue`.
   - Es utilizado por: `VistaFormador.vue`, `VistaSupervisor.vue` y `VistaAprendiz.vue`.
 ============================================================================= -->
 
@@ -17,6 +18,7 @@ import { computed, ref } from 'vue'
 import { usarSesionUsuario } from '../estados/sesion_usuario'
 import { clienteApi } from '../servicios/cliente_api'
 import type { ReporteMetricasAprendiz } from '../tipos/modelos'
+import DetalleProfundoAfinidad from './afinidad/DetalleProfundoAfinidad.vue'
 
 // [BLOQUE 2 - VARIABLES Y ESTADOS]:
 const propiedades = defineProps<{
@@ -37,6 +39,7 @@ const puedeConfigurarQuizDiario = computed(
 )
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
+// Calcula el porcentaje de avance hacia la meta según modo de evaluación.
 const porcentajeMeta = computed<number>(() => {
   if (propiedades.reporte.evaluacion_final_presentada && !propiedades.reporte.tomar_en_cuenta_quiz_diario) {
     return Math.min(100, Math.round(propiedades.reporte.porcentaje_evaluacion_final || 0))
@@ -45,18 +48,21 @@ const porcentajeMeta = computed<number>(() => {
   return Math.min(100, Math.round((propiedades.reporte.puntaje_actual / propiedades.reporte.puntaje_meta) * 100))
 })
 
+// Totaliza respuestas correctas computables del reporte.
 const totalBien = computed<number>(() =>
   propiedades.reporte.total_aciertos !== undefined
     ? propiedades.reporte.total_aciertos
     : propiedades.reporte.desglose_por_area.reduce((acc, a) => acc + a.aciertos, 0),
 )
 
+// Totaliza respuestas incorrectas computables del reporte.
 const totalMal = computed<number>(() =>
   propiedades.reporte.total_fallos !== undefined
     ? propiedades.reporte.total_fallos
     : propiedades.reporte.desglose_por_area.reduce((acc, a) => acc + a.fallos, 0),
 )
 
+// Activa o desactiva la ponderación de Quices Diarios para el practicante.
 async function alternarTomarEnCuentaQuizDiario(): Promise<void> {
   if (!puedeConfigurarQuizDiario.value || actualizandoModoQuiz.value) return
   actualizandoModoQuiz.value = true
@@ -73,14 +79,11 @@ async function alternarTomarEnCuentaQuizDiario(): Promise<void> {
 }
 </script>
 
-<!-- [BLOQUE 4 - EXPORTACIÓN / INTERFAZ]:
-Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circular e interruptor para tomar en cuenta o no el Quiz Diario. -->
+<!-- [BLOQUE 4 - EXPORTACIÓN / INTERFAZ]: -->
 <template>
   <section class="relative overflow-hidden rounded-[2.25rem] border border-slate-200/90 bg-gradient-to-br from-white via-white to-indigo-50/25 p-5 shadow-md transition hover:shadow-xl">
-    <!-- Cabecera Limpia con Anillo Circular + Iconos de Acción -->
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
       <div class="flex items-center gap-3.5">
-        <!-- Anillo Radial SVG -->
         <div class="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-indigo-50/80 p-1 ring-4 ring-indigo-100/70">
           <svg class="h-full w-full -rotate-90" viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="40" fill="none" stroke="#e2e8f0" stroke-width="10" />
@@ -108,25 +111,16 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
               {{ reporte.area_sugerida_formador }}
             </span>
           </div>
-          <!-- Estado de modo de calificación: Solo Final vs Final + Refuerzo Diario -->
           <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
             <span
               class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5"
-              :class="
-                reporte.tomar_en_cuenta_quiz_diario
-                  ? 'bg-emerald-100 text-emerald-900'
-                  : 'bg-slate-100 text-slate-600'
-              "
+              :class="reporte.tomar_en_cuenta_quiz_diario ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600'"
             >
               <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
                 <path v-if="reporte.tomar_en_cuenta_quiz_diario" d="M12 2v20M2 12h20" />
                 <path v-else d="M22 10v6M2 10l10-5 10 5-10 5z" />
               </svg>
-              {{
-                reporte.tomar_en_cuenta_quiz_diario
-                  ? 'Final + Refuerzo Diario'
-                  : 'Solo Eval. Final (Diario Provisional)'
-              }}
+              {{ reporte.tomar_en_cuenta_quiz_diario ? 'Final + Refuerzo Diario' : 'Solo Eval. Final (Diario Provisional)' }}
             </span>
 
             <span
@@ -140,9 +134,7 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
         </div>
       </div>
 
-      <!-- Controles por Iconos Circulares: Interruptor Quiz Diario + Estado Aprobación + Ver Detalle -->
       <div class="flex items-center gap-2">
-        <!-- Interruptor por persona: Activar / Desactivar tomar en cuenta Quiz Diario como refuerzo -->
         <button
           v-if="puedeConfigurarQuizDiario"
           type="button"
@@ -167,7 +159,6 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
           <span>{{ reporte.tomar_en_cuenta_quiz_diario ? 'Diario: Sí' : 'Diario: No' }}</span>
         </button>
 
-        <!-- Insignia circular de aprobado / pendiente -->
         <span
           class="flex h-9 w-9 items-center justify-center rounded-full text-xs font-black shadow-sm"
           :class="reporte.aprobado_para_ingreso ? 'bg-emerald-500 text-white' : 'bg-amber-100 text-amber-900 border border-amber-300'"
@@ -177,7 +168,6 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
           <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </span>
 
-        <!-- Botón Icono Circular para expandir/contraer detalle -->
         <button
           type="button"
           @click="verProfundidad = !verProfundidad"
@@ -190,7 +180,6 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
       </div>
     </div>
 
-    <!-- Medallones Compactos por Icono -->
     <div class="mt-4 grid grid-cols-4 gap-2.5 sm:grid-cols-5">
       <div class="flex items-center gap-2 rounded-full border border-emerald-200/80 bg-emerald-50/70 px-3 py-2" title="Respuestas Correctas Computables">
         <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
@@ -220,11 +209,7 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         </span>
         <span class="text-xs font-black text-amber-950">
-          {{
-            reporte.evaluacion_eliminatoria && reporte.total_preguntas_respondidas > 0
-              ? `${reporte.evaluacion_eliminatoria.nota_global_ponderada}`
-              : '-'
-          }}
+          {{ reporte.evaluacion_eliminatoria && reporte.total_preguntas_respondidas > 0 ? `${reporte.evaluacion_eliminatoria.nota_global_ponderada}` : '-' }}
         </span>
       </div>
 
@@ -236,37 +221,6 @@ Aquí pintamos las métricas del practicante guiadas por iconos SVG, anillo circ
       </div>
     </div>
 
-    <!-- Despliegue Profundo -->
-    <div v-if="verProfundidad" class="mt-4 space-y-3 border-t border-slate-100 pt-4">
-      <div v-if="reporte.diagnosticos_refuerzo_especificos?.length" class="rounded-[1.5rem] border border-amber-200 bg-amber-50/70 p-3.5">
-        <ul class="space-y-1 text-xs font-medium text-amber-950">
-          <li v-for="(diag, idx) in reporte.diagnosticos_refuerzo_especificos.slice(0, 6)" :key="idx" class="flex items-start gap-2">
-            <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-amber-200 text-[10px] font-black text-amber-900">!</span>
-            <span>{{ diag }}</span>
-          </li>
-        </ul>
-      </div>
-
-      <div v-if="reporte.desglose_por_area.some((a) => a.preguntas_respondidas > 0)" class="grid gap-2.5 sm:grid-cols-2">
-        <div v-for="area in reporte.desglose_por_area.filter((a) => a.preguntas_respondidas > 0)" :key="area.area_id" class="flex items-center justify-between rounded-full border border-slate-200 bg-slate-50/90 px-4 py-2 text-xs">
-          <span class="font-extrabold text-slate-900">{{ area.nombre_area }}</span>
-          <span class="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-black text-[#26287A] shadow-sm">
-            {{ area.porcentaje_dominio }}% ({{ area.aciertos }}✓ / {{ area.fallos }}✕)
-          </span>
-        </div>
-      </div>
-
-      <div v-if="reporte.observaciones_diarias?.length" class="space-y-2">
-        <div v-for="obs in reporte.observaciones_diarias" :key="obs.id" class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-black text-emerald-950">D{{ obs.dia_organigrama }}</span>
-            <span class="rounded-full bg-emerald-200 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-950">
-              {{ obs.area_sugerida }}
-            </span>
-          </div>
-          <p class="mt-1 text-slate-700">{{ obs.observacion_detallada }}</p>
-        </div>
-      </div>
-    </div>
+    <DetalleProfundoAfinidad v-if="verProfundidad" :reporte="reporte" />
   </section>
 </template>

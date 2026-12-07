@@ -6,19 +6,23 @@
 //   60 FPS la cuadrícula reactiva 3D del acceso corporativo.
 //
 // ¿Con qué otros archivos se conecta?
-//   - Importa utilidades y shaders desde: `./wave_grid/geometria_wave_grid.ts`.
+//   - Importa utilidades y shaders desde: `./wave_grid/geometria_wave_grid.ts`
+//     y `./wave_grid/materiales_wave_grid.ts`.
 //   - Es consumido por: `frontend/src/componentes/LienzoCubosHero61.vue`.
 // ==============================================================================
 
 import * as THREE from 'three'
 import {
-  CUBE_HEIGHT_WAVE_GRID,
-  CUBE_WIDTH_WAVE_GRID,
   type ConfigWaveGrid,
   MAX_TRAIL_WAVE_GRID,
   calcularAjustesWaveGrid,
-  overrideVertexWaveGrid,
 } from './wave_grid/geometria_wave_grid'
+import {
+  configurarLucesWaveGrid,
+  construirMallaWaveGrid,
+  crearMaterialesWaveGrid,
+  crearUniformsWaveGrid,
+} from './wave_grid/materiales_wave_grid'
 
 export type { ConfigWaveGrid }
 export { calcularAjustesWaveGrid }
@@ -36,17 +40,7 @@ export class WaveGridScene {
   private offsets: THREE.InstancedBufferAttribute | null = null
   private mesh: THREE.InstancedMesh | null = null
   private keyLight = new THREE.DirectionalLight(0xffffff, 4.0)
-  private waveUniforms = {
-    uTrailTexture: { value: null as THREE.DataTexture | null },
-    uTrailCount: { value: 0 },
-    uFadeTime: { value: 2 },
-    uWaveSpeed: { value: 6 },
-    uWaveFreq: { value: 1.2 },
-    uWaveWidth: { value: 3 },
-    uAmplitude: { value: 0.4 },
-    uJitter: { value: 0.2 },
-    uMaxHeight: { value: 0.4 },
-  }
+  private waveUniforms = crearUniformsWaveGrid()
   private colorUniforms = {
     uColorBase: { value: new THREE.Color('#FFFFFF') },
     uColorHigh: { value: new THREE.Color('#282D8C') },
@@ -68,92 +62,62 @@ export class WaveGridScene {
   private disposed = false
   private unbind = () => {}
 
+  // Inicializa el renderer WebGL, textura de estela, luces, shaders y malla instanciada.
   constructor(private container: HTMLElement, private cfg: ConfigWaveGrid) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.shadowMap.enabled = cfg.shadows !== false
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    Object.assign(this.renderer.domElement.style, { position: 'absolute', inset: '0', width: '100%', height: '100%' })
+    Object.assign(this.renderer.domElement.style, {
+      position: 'absolute',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+    })
     container.appendChild(this.renderer.domElement)
 
-    this.trailTexture = new THREE.DataTexture(this.trailData, MAX_TRAIL_WAVE_GRID, 1, THREE.RGBAFormat, THREE.FloatType)
+    this.trailTexture = new THREE.DataTexture(
+      this.trailData,
+      MAX_TRAIL_WAVE_GRID,
+      1,
+      THREE.RGBAFormat,
+      THREE.FloatType,
+    )
     this.trailTexture.needsUpdate = true
     this.waveUniforms.uTrailTexture.value = this.trailTexture
 
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.5))
-    this.keyLight.position.set(-20, 10, 6)
-    this.keyLight.castShadow = true
-    this.keyLight.shadow.mapSize.set(1024, 1024)
-    this.keyLight.shadow.radius = 6
-    this.keyLight.shadow.normalBias = 0.04
-    this.scene.add(this.keyLight)
-    const fill = new THREE.DirectionalLight(0xffffff, 1.0)
-    fill.position.set(10, 5, -3)
-    this.scene.add(fill)
+    configurarLucesWaveGrid(this.scene, this.keyLight)
+    const materiales = crearMaterialesWaveGrid(cfg, this.waveUniforms, this.colorUniforms)
+    this.material = materiales.material
+    this.depthMaterial = materiales.depthMaterial
 
-    this.colorUniforms.uColorBase.value.set(cfg.base)
-    this.colorUniforms.uColorHigh.value.set(cfg.crest)
-    this.material = new THREE.MeshPhongMaterial({ color: 0xffffff })
-    this.material.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, this.waveUniforms, this.colorUniforms)
-      sh.vertexShader = overrideVertexWaveGrid(sh.vertexShader)
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vHeight;uniform vec3 uColorBase,uColorHigh;uniform float uMaxHeight;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(uColorBase,uColorHigh,clamp(vHeight/uMaxHeight,0.0,1.0));')
-    }
-    this.depthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
-    this.depthMaterial.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, this.waveUniforms)
-      sh.vertexShader = overrideVertexWaveGrid(sh.vertexShader)
-    }
-    this.buildGrid()
+    const construida = construirMallaWaveGrid(
+      cfg,
+      this.scene,
+      this.material,
+      this.depthMaterial,
+      this.keyLight,
+      this.waveUniforms,
+    )
+    this.geometry = construida.geometry
+    this.offsets = construida.offsets
+    this.mesh = construida.mesh
     this.bindEvents()
   }
 
-  private buildGrid() {
-    const S = calcularAjustesWaveGrid(this.cfg)
-    const count = S.grid * S.grid
-    this.geometry = new THREE.BoxGeometry(CUBE_WIDTH_WAVE_GRID, CUBE_HEIGHT_WAVE_GRID, CUBE_WIDTH_WAVE_GRID)
-    this.offsets = new THREE.InstancedBufferAttribute(new Float32Array(count * 2), 2)
-    this.geometry.setAttribute('aOffset', this.offsets)
-    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, count)
-    this.mesh.customDepthMaterial = this.depthMaterial
-    this.mesh.castShadow = true
-    this.mesh.receiveShadow = true
-    this.mesh.frustumCulled = false
-    this.scene.add(this.mesh)
-
-    const spacing = CUBE_WIDTH_WAVE_GRID + S.gap
-    const origin = ((S.grid - 1) * spacing) / 2
-    const dummy = new THREE.Object3D()
-    for (let i = 0; i < S.grid; i++) {
-      for (let j = 0; j < S.grid; j++) {
-        const idx = i * S.grid + j
-        const x = i * spacing - origin
-        const z = j * spacing - origin
-        dummy.position.set(x, 0, z)
-        dummy.updateMatrix()
-        this.mesh.setMatrixAt(idx, dummy.matrix)
-        this.offsets.setXY(idx, x, z)
-      }
-    }
-    const reach = S.bounds * 0.7
-    Object.assign(this.keyLight.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach })
-    this.keyLight.shadow.camera.updateProjectionMatrix()
-    this.waveUniforms.uFadeTime.value = S.fadeTime
-    this.waveUniforms.uWaveSpeed.value = S.waveSpeed
-    this.waveUniforms.uAmplitude.value = S.amplitude
-    this.waveUniforms.uMaxHeight.value = S.maxHeight
-  }
-
+  // Recalcula orientación, paralaje suavizado y FOV de la cámara perspectiva.
   private updateCamera() {
     const S = calcularAjustesWaveGrid(this.cfg)
     const aspect = Math.max(1, this.width) / Math.max(1, this.height)
     const dist = 14
     const a = S.tilt + this.easedPointer.y * S.parallax * 4
     const b = this.easedPointer.x * S.parallax * 6
-    this.camera.position.set(-dist * Math.cos(a) * Math.sin(b), dist * Math.cos(a) * Math.cos(b), dist * Math.sin(a))
+    this.camera.position.set(
+      -dist * Math.cos(a) * Math.sin(b),
+      dist * Math.cos(a) * Math.cos(b),
+      dist * Math.sin(a),
+    )
     this.camera.up.set(0, 0, -1)
     this.camera.position.applyAxisAngle(Y_AXIS, S.yaw)
     this.camera.up.applyAxisAngle(Y_AXIS, S.yaw)
@@ -164,6 +128,7 @@ export class WaveGridScene {
     this.camera.updateProjectionMatrix()
   }
 
+  // Enlaza los eventos de puntero sobre el lienzo para generar ondas en la malla.
   private bindEvents() {
     const el = this.renderer.domElement
     const hitGround = (e: PointerEvent) => {
@@ -195,9 +160,13 @@ export class WaveGridScene {
     }
     el.addEventListener('pointermove', onMove)
     el.addEventListener('pointerdown', onDown)
-    this.unbind = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerdown', onDown) }
+    this.unbind = () => {
+      el.removeEventListener('pointermove', onMove)
+      el.removeEventListener('pointerdown', onDown)
+    }
   }
 
+  // Inicia el bucle de animación requestAnimationFrame a 60 FPS.
   start() {
     this.lastT = performance.now()
     const loop = () => {
@@ -224,6 +193,7 @@ export class WaveGridScene {
     loop()
   }
 
+  // Actualiza dimensiones del viewport y recalcula la proyección de cámara.
   setSize(w: number, h: number) {
     if (w > 0 && h > 0) {
       this.width = w
@@ -233,12 +203,14 @@ export class WaveGridScene {
     }
   }
 
+  // Aplica una nueva configuración visual (colores base/cresta) en caliente.
   updateConfig(cfg: ConfigWaveGrid) {
     this.cfg = cfg
     this.colorUniforms.uColorBase.value.set(cfg.base)
     this.colorUniforms.uColorHigh.value.set(cfg.crest)
   }
 
+  // Libera recursos WebGL, listeners del DOM y cancela la animación activa.
   dispose() {
     this.disposed = true
     cancelAnimationFrame(this.frameId)

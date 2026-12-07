@@ -129,7 +129,7 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
           <span>Descargar App para PC</span>
           <span class="etiqueta-liviana">Ultraligera · Windows</span>
         </button>
-        <span class="etiqueta-version">Versión 1</span>
+        <span class="etiqueta-version">Versión 1.0</span>
       </footer>
     </section>
   </div>

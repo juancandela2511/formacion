@@ -8,6 +8,11 @@
 //   2. `POST /api/aprendiz/responder`: Registra respuestas y promueve
 //      automáticamente `aprendiz` → `colaborador` al aprobar Evaluación Final (>=85%).
 //   3. `POST /api/aprendiz/alerta-camara`: Registra bloqueos de proctoring.
+//
+// ¿Con qué otros archivos se conecta?
+//   - Importa lógica de generación y promoción desde: `./aprendiz/generador_quiz_aprendiz.js`.
+//   - Importa modelos de áreas y evaluación desde: `../modelos/area_material.js` y `../modelos/evaluacion.js`.
+//   - Montado por: `backend/aplicacion/principal.js` bajo `/api/aprendiz`.
 // ==============================================================================
 
 import { Router } from 'express'
@@ -22,36 +27,25 @@ import {
 import {
   crearSesionQuiz,
   guardarRespuestaDePregunta,
-  insertarPreguntaQuiz,
-  listarPreguntasDeSesion,
   listarRespuestasDeAprendiz,
-  marcarSesionCompletada,
   obtenerPreguntaPorIdYAprendiz,
   registrarAlertaCamaraEnSesion,
 } from '../modelos/evaluacion.js'
 import {
-  PERMISOS_POR_DEFECTO,
-  RolUsuario,
-  actualizarPermisosYRolUsuario,
-  buscarUsuarioPorId,
-} from '../modelos/usuario.js'
-import { generarPreguntaConOllama } from '../servicios/servicio_ollama.js'
+  calcularPesosAreas,
+  evaluarPromocionAColaborador,
+  generarYGuardarPreguntasQuiz,
+  seleccionarMaterialesQuiz,
+} from './aprendiz/generador_quiz_aprendiz.js'
 
 export const enrutadorAprendiz = Router()
 
-// [BLOQUE 1 - SELECCIÓN PONDERADA DE ÁREAS Y LOTES DE GENERACIÓN]:
-function elegirAreaPonderada(areas, pesos) {
-  const sumaTotal = pesos.reduce((a, b) => a + b, 0)
-  let umbral = Math.random() * sumaTotal
-  for (let i = 0; i < areas.length; i += 1) {
-    umbral -= pesos[i]
-    if (umbral <= 0) return areas[i]
-  }
-  return areas[areas.length - 1]
-}
-
-// [BLOQUE 2 - ENDPOINTS DE EVALUACIÓN Y PROMOCIÓN AUTOMÁTICA]:
-enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
+/**
+ * `POST /generar-quiz`: Crea una sesión de evaluación y genera reactivos con IA.
+ * @param {import('express').Request} req - Petición HTTP con configuración del quiz.
+ * @param {import('express').Response} res - Respuesta JSON con preguntas formateadas.
+ */
+async function manejarGenerarQuiz(req, res) {
   try {
     const datos = validarPeticionGenerarQuiz(req.body)
     const todasLasAreas = await listarAreasConMateriales()
@@ -67,56 +61,16 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
     }
 
     const historial = await listarRespuestasDeAprendiz(datos.aprendiz_id)
-    const fallosPorArea = {}
-    for (const r of historial) {
-      if (!r.es_correcta) {
-        fallosPorArea[r.area_id] = (fallosPorArea[r.area_id] || 0) + 1
-      }
-    }
-
-    const pesosAreas = areasConMaterial.map(
-      (a) =>
-        Number(a.nivel_importancia || 1) +
-        (a.alta_demanda_operativa ? 4.0 : 0.0) +
-        (a.prioridad_refuerzo ? 4.0 : 0.0) +
-        (fallosPorArea[a.id] || 0) * 2.5,
-    )
-
+    const pesosAreas = calcularPesosAreas(areasConMaterial, historial)
     const diaObjetivo = datos.dia_organigrama || 1
     const configEval = await obtenerConfiguracionEvaluaciones()
-    const materialEspecificoId = !datos.es_evaluacion_final
-      ? datos.material_id ||
-        (configEval.modo_quiz_diario === 'tema_especifico' ? configEval.material_diario_id : null)
-      : null
 
-    const materialesGlobalesDelDia = []
-    if (!datos.es_evaluacion_final && materialEspecificoId) {
-      for (const area of areasConMaterial) {
-        for (const m of area.materiales || []) {
-          if (Number(m.id) === Number(materialEspecificoId)) {
-            materialesGlobalesDelDia.push({ area, material: m })
-          }
-        }
-      }
-      if (materialesGlobalesDelDia.length === 0) {
-        return res.status(400).json({
-          detail: 'La tarjeta de tema específico seleccionada no fue encontrada en el material cargado.',
-        })
-      }
-    } else if (!datos.es_evaluacion_final && datos.dia_organigrama) {
-      for (const area of areasConMaterial) {
-        for (const m of area.materiales || []) {
-          if (Number(m.dia_organigrama || 1) === Number(datos.dia_organigrama)) {
-            materialesGlobalesDelDia.push({ area, material: m })
-          }
-        }
-      }
-      if (materialesGlobalesDelDia.length === 0) {
-        return res.status(400).json({
-          detail: `No hay material subido por el Formador para el Día ${datos.dia_organigrama}. La IA no inventa preguntas sin material cargado.`,
-        })
-      }
-    }
+    const { materiales: materialesGlobalesDelDia, error } = seleccionarMaterialesQuiz(
+      areasConMaterial,
+      datos,
+      configEval,
+    )
+    if (error) return res.status(400).json({ detail: error })
 
     const nuevaSesion = await crearSesionQuiz(
       datos.aprendiz_id,
@@ -125,73 +79,27 @@ enrutadorAprendiz.post('/generar-quiz', async (req, res) => {
       datos.es_evaluacion_final,
     )
 
-    const planPreguntas = Array.from({ length: datos.cantidad_preguntas }, (_, indice) => {
-      let areaElegida
-      let materialElegido
-      if (materialesGlobalesDelDia.length > 0) {
-        const par = materialesGlobalesDelDia[indice % materialesGlobalesDelDia.length]
-        areaElegida = par.area
-        materialElegido = par.material
-      } else {
-        areaElegida = elegirAreaPonderada(areasConMaterial, pesosAreas)
-        const cands = areaElegida.materiales || []
-        materialElegido = cands[Math.floor(Math.random() * cands.length)]
-      }
-      return {
-        indice,
-        areaElegida,
-        materialElegido,
-        diaDelMaterial: Number(materialElegido.dia_organigrama || diaObjetivo || 1),
-      }
+    const preguntasCreadas = await generarYGuardarPreguntasQuiz({
+      nuevaSesion,
+      datos,
+      diaObjetivo,
+      areasConMaterial,
+      pesosAreas,
+      materialesGlobalesDelDia,
     })
-
-    // Generación en lotes paralelos de 3 preguntas para reducir latencia sin saturar Ollama
-    const preguntasGeneradas = []
-    for (let i = 0; i < planPreguntas.length; i += 3) {
-      const lote = planPreguntas.slice(i, i + 3)
-      const resultadosLote = await Promise.all(
-        lote.map((item) =>
-          generarPreguntaConOllama({
-            nombre_area: item.areaElegida.nombre_area,
-            habilidades_clave:
-              item.areaElegida.caracteristicas_principales || item.areaElegida.habilidades_clave,
-            tema_especifico: item.materialElegido.tema_especifico,
-            contenido_texto: item.materialElegido.contenido_texto,
-            dia_organigrama: item.diaDelMaterial,
-            numero_orden: item.indice + 1,
-          }).then((preguntaIa) => ({ item, preguntaIa })),
-        ),
-      )
-      preguntasGeneradas.push(...resultadosLote)
-    }
-
-    const preguntasCreadas = []
-    for (const { item, preguntaIa } of preguntasGeneradas) {
-      const guardada = await insertarPreguntaQuiz({
-        sesion_id: nuevaSesion.id,
-        aprendiz_id: datos.aprendiz_id,
-        area_id: item.areaElegida.id,
-        nombre_area: item.areaElegida.nombre_area,
-        dia_organigrama: item.diaDelMaterial,
-        es_evaluacion_final: datos.es_evaluacion_final,
-        tipo_interaccion: preguntaIa.tipo_interaccion,
-        contexto_interactivo_json: JSON.stringify(preguntaIa.contexto_interactivo || {}),
-        habilidad_evaluada: preguntaIa.habilidad_evaluada,
-        enunciado_pregunta: preguntaIa.enunciado_pregunta,
-        opciones_json: JSON.stringify(preguntaIa.opciones),
-        indice_correcto: preguntaIa.indice_correcto,
-        explicacion_refuerzo: preguntaIa.explicacion_refuerzo,
-      })
-      preguntasCreadas.push(formatearPreguntaParaFrontend(guardada))
-    }
 
     return res.json(preguntasCreadas)
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
 
-enrutadorAprendiz.post('/responder', async (req, res) => {
+/**
+ * `POST /responder`: Persiste la respuesta elegida y verifica promoción automática.
+ * @param {import('express').Request} req - Petición HTTP con `pregunta_id`, `aprendiz_id` e `indice_elegido`.
+ * @param {import('express').Response} res - Respuesta JSON con retroalimentación y estado de promoción.
+ */
+async function manejarResponderPregunta(req, res) {
   try {
     const cuerpo = req.body || {}
     const pregunta = await obtenerPreguntaPorIdYAprendiz(cuerpo.pregunta_id, cuerpo.aprendiz_id)
@@ -214,33 +122,8 @@ enrutadorAprendiz.post('/responder', async (req, res) => {
       )
     }
 
-    let ascendidoAColaborador = false
-    let nuevoRol = null
-    let porcentajeFinalSesion = null
-
-    if (Boolean(preguntaResultado?.es_evaluacion_final)) {
-      const preguntasSesion = await listarPreguntasDeSesion(preguntaResultado.sesion_id)
-      const todasRespondidas =
-        preguntasSesion.length > 0 && preguntasSesion.every((p) => Boolean(p.respondida))
-
-      if (todasRespondidas) {
-        await marcarSesionCompletada(preguntaResultado.sesion_id)
-        const aciertos = preguntasSesion.filter((p) => Boolean(p.es_correcta)).length
-        porcentajeFinalSesion = Number(((aciertos / preguntasSesion.length) * 100).toFixed(1))
-
-        if (porcentajeFinalSesion >= 85) {
-          const usuarioBd = await buscarUsuarioPorId(cuerpo.aprendiz_id)
-          if (usuarioBd && usuarioBd.rol === RolUsuario.APRENDIZ) {
-            await actualizarPermisosYRolUsuario(usuarioBd.id, {
-              rol: RolUsuario.COLABORADOR,
-              permisos: PERMISOS_POR_DEFECTO.colaborador,
-            })
-            ascendidoAColaborador = true
-            nuevoRol = RolUsuario.COLABORADOR
-          }
-        }
-      }
-    }
+    const { ascendidoAColaborador, nuevoRol, porcentajeFinalSesion } =
+      await evaluarPromocionAColaborador(preguntaResultado, cuerpo.aprendiz_id)
 
     return res.json({
       ...formatearPreguntaParaFrontend(preguntaResultado),
@@ -251,9 +134,14 @@ enrutadorAprendiz.post('/responder', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
 
-enrutadorAprendiz.post('/alerta-camara', async (req, res) => {
+/**
+ * `POST /alerta-camara`: Registra una incidencia de supervisión visual en la sesión activa.
+ * @param {import('express').Request} req - Petición HTTP con `sesion_id`.
+ * @param {import('express').Response} res - Respuesta JSON con alertas acumuladas.
+ */
+async function manejarAlertaCamara(req, res) {
   try {
     const sesion = await registrarAlertaCamaraEnSesion(req.body?.sesion_id)
     return res.json({
@@ -265,6 +153,10 @@ enrutadorAprendiz.post('/alerta-camara', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
+
+enrutadorAprendiz.post('/generar-quiz', manejarGenerarQuiz)
+enrutadorAprendiz.post('/responder', manejarResponderPregunta)
+enrutadorAprendiz.post('/alerta-camara', manejarAlertaCamara)
 
 export default enrutadorAprendiz

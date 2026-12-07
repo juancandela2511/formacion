@@ -2,37 +2,24 @@
 MAPA DEL ARCHIVO: frontend/src/componentes/creador_ia/EstudioCapsulasVideoIa.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
-  Gestiona el flujo completo de creación de Cápsulas de Video, Diapositivas e
-  Infografías asistidas por IA (selección de fuente documental o archivo local,
-  llamada a `clienteApi.generarVideoIa`, previsualización obligatoria y
-  publicación en el Feed de Videos y/o Contenido por Bloques).
+  Interfaz de creación de Cápsulas de Video, Diapositivas e Infografías
+  asistidas por IA, conectada a `PanelVistaPreviaVideoIa` para la supervisión y
+  publicación obligatoria.
 
 ¿Con qué otros archivos se conecta?
-  - Importa `clienteApi` desde `../../servicios/cliente_api`.
+  - Usa la lógica del estudio desde: `./usar_estudio_capsulas_video_ia.ts`.
   - Importa `SelectorFuenteConocimientoIa` y `PanelVistaPreviaVideoIa`.
   - Es utilizado por `CreadorContenidoIa.vue`.
 ============================================================================= -->
 
 <script setup lang="ts">
-// [BLOQUE 1 - IMPORTACIONES]:
-import { computed, ref } from 'vue'
-import { usarSesionUsuario } from '../../estados/sesion_usuario'
-import { clienteApi } from '../../servicios/cliente_api'
-import type {
-  AreaCapacitacion,
-  FormatoSalidaContenido,
-  PreguntaJuegoClasico,
-} from '../../tipos/modelos'
+// [BLOQUE 1 - IMPORTACIONES Y CONTRATOS]:
+import type { AreaCapacitacion } from '../../tipos/modelos'
 import PanelVistaPreviaVideoIa from './PanelVistaPreviaVideoIa.vue'
 import SelectorFuenteConocimientoIa from './SelectorFuenteConocimientoIa.vue'
-import {
-  esUrlVideoDirecto,
-  type BorradorVideoIa,
-  type ModoFuenteContenido,
-  type TarjetaContenidoDisponible,
-} from './tipos_y_fuentes_creador'
+import type { TarjetaContenidoDisponible } from './tipos_y_fuentes_creador'
+import { usarEstudioCapsulasVideoIa } from './usar_estudio_capsulas_video_ia'
 
-// [BLOQUE 2 - PROPIEDADES Y EVENTOS]:
 const props = defineProps<{
   areas: AreaCapacitacion[]
   tarjetas: TarjetaContenidoDisponible[]
@@ -45,193 +32,38 @@ const emit = defineEmits<{
   (e: 'error', mensaje: string): void
 }>()
 
-const { usuarioActual } = usarSesionUsuario()
-
-// [BLOQUE 3 - ESTADO REACTIVO Y ACCIONES API]:
-const videoAreaId = ref<number>(0)
-const videoDia = ref<number>(0)
-const formatoSalidaVideo = ref<FormatoSalidaContenido>('video')
-const modoFuenteVideo = ref<ModoFuenteContenido>('material_especifico')
-const materialVideoId = ref<number>(0)
-const tarjetaVideoUid = ref<string>('')
-const tituloVideoInput = ref('')
-const promptVideo = ref('')
-const queHacerVideoInput = ref('')
-const urlVideoExterno = ref('')
-const nombreArchivoLocal = ref('')
-const textoArchivoLocal = ref('')
-
-const generandoVideo = ref(false)
-const publicandoVideo = ref(false)
-const rolesNotifVideo = ref<string[]>(['aprendiz'])
-const borradorVideo = ref<BorradorVideoIa | null>(null)
-
-const modosFuenteVideo: Array<{ id: ModoFuenteContenido; etiqueta: string }> = [
-  { id: 'solo_prompt', etiqueta: '1. Texto propio' },
-  { id: 'material_especifico', etiqueta: '2. Tarjeta IA' },
-  { id: 'arrastrar_archivo', etiqueta: '3. Archivo PDF/TXT' },
-  { id: 'link_web', etiqueta: '4. Desde Link' },
-]
-
-const areaVideoActual = computed(
-  () => props.areas.find((a) => a.id === videoAreaId.value) || null,
+const {
+  videoAreaId,
+  videoDia,
+  formatoSalidaVideo,
+  modoFuenteVideo,
+  tarjetaVideoUid,
+  tituloVideoInput,
+  promptVideo,
+  queHacerVideoInput,
+  urlVideoExterno,
+  nombreArchivoLocal,
+  textoArchivoLocal,
+  generandoVideo,
+  publicandoVideo,
+  rolesNotifVideo,
+  borradorVideo,
+  modosFuenteVideo,
+  puedeGenerar,
+  alSeleccionarTarjeta,
+  generarVistaPreviaVideo,
+  confirmarPublicacion,
+} = usarEstudioCapsulasVideoIa(
+  () => props.areas,
+  () => props.tarjetas,
+  {
+    onPublicado: (msg) => emit('videoPublicado', msg),
+    onError: (msg) => emit('error', msg),
+  },
 )
-const tarjetaVideoActiva = computed(
-  () => props.tarjetas.find((t) => t.uid === tarjetaVideoUid.value) || null,
-)
-
-const puedeGenerar = computed(() => {
-  if (generandoVideo.value) return false
-  if (modoFuenteVideo.value === 'solo_prompt') return promptVideo.value.trim().length > 0
-  if (modoFuenteVideo.value === 'material_especifico') return Boolean(tarjetaVideoUid.value)
-  if (modoFuenteVideo.value === 'arrastrar_archivo') return textoArchivoLocal.value.trim().length > 0
-  if (modoFuenteVideo.value === 'link_web') return urlVideoExterno.value.trim().length > 0
-  return true
-})
-
-function alSeleccionarTarjeta(t: TarjetaContenidoDisponible): void {
-  tarjetaVideoUid.value = t.uid
-  materialVideoId.value = t.material_id
-  if (!tituloVideoInput.value.trim()) tituloVideoInput.value = t.titulo_documento
-}
-
-async function generarVistaPreviaVideo(): Promise<void> {
-  emit('error', '')
-  const urlLimpia = urlVideoExterno.value.trim()
-  const urlEsVideoValido = esUrlVideoDirecto(urlLimpia)
-
-  if (modoFuenteVideo.value === 'link_web' && urlEsVideoValido && formatoSalidaVideo.value === 'video') {
-    borradorVideo.value = {
-      titulo: tituloVideoInput.value.trim() || `Video Formativo — ${areaVideoActual.value?.nombre_area || 'General'}`,
-      descripcion: queHacerVideoInput.value.trim() || 'Material audiovisual publicado por el Formador.',
-      origen_video: 'url_formador',
-      formato_salida: 'video',
-      url_video: urlLimpia,
-      escenas_video: [],
-      duracion_estimada_segundos: 60,
-      motor_generacion: 'Video externo / MP4 / YouTube',
-    }
-    return
-  }
-
-  generandoVideo.value = true
-  try {
-    const textoAdjunto =
-      modoFuenteVideo.value === 'arrastrar_archivo'
-        ? textoArchivoLocal.value.trim()
-        : modoFuenteVideo.value === 'material_especifico' && tarjetaVideoActiva.value && !materialVideoId.value
-          ? tarjetaVideoActiva.value.contenido_texto
-          : ''
-
-    const nombreAdjunto =
-      modoFuenteVideo.value === 'arrastrar_archivo'
-        ? nombreArchivoLocal.value
-        : modoFuenteVideo.value === 'material_especifico' && tarjetaVideoActiva.value
-          ? tarjetaVideoActiva.value.titulo_documento
-          : ''
-
-    const res = await clienteApi.generarVideoIa({
-      prompt_usuario: promptVideo.value.trim(),
-      titulo_personalizado: tituloVideoInput.value.trim(),
-      que_hacer_con_info: queHacerVideoInput.value.trim(),
-      formato_salida: formatoSalidaVideo.value,
-      area_id: videoAreaId.value,
-      nombre_area: areaVideoActual.value?.nombre_area || tarjetaVideoActiva.value?.nombre_area || 'General',
-      dia_organigrama: videoDia.value,
-      modo_fuente: modoFuenteVideo.value,
-      material_id: modoFuenteVideo.value === 'material_especifico' ? materialVideoId.value : null,
-      texto_adjunto_directo: textoAdjunto,
-      nombre_archivo_adjunto: nombreAdjunto,
-      url_fuente: modoFuenteVideo.value === 'link_web' && !urlEsVideoValido ? urlLimpia : '',
-    })
-
-    borradorVideo.value = {
-      ...res,
-      formato_salida: formatoSalidaVideo.value,
-      url_video: urlEsVideoValido ? urlLimpia : res.url_video,
-      origen_video: urlEsVideoValido ? 'api_externa' : res.origen_video,
-    }
-  } catch (e) {
-    emit('error', e instanceof Error ? e.message : 'No se pudo generar la vista previa.')
-  } finally {
-    generandoVideo.value = false
-  }
-}
-
-async function confirmarPublicacion(datos: {
-  titulo: string
-  descripcion: string
-  publicarEnFeed: boolean
-  subirADia: boolean
-  preguntaManual: PreguntaJuegoClasico | null
-}): Promise<void> {
-  if (!borradorVideo.value) return
-  publicandoVideo.value = true
-  emit('error', '')
-  try {
-    const formatoFinal = borradorVideo.value.formato_salida || formatoSalidaVideo.value
-    const nombreAreaFinal = areaVideoActual.value?.nombre_area || 'General'
-
-    if (datos.publicarEnFeed) {
-      await clienteApi.crearPublicacionVideo({
-        area_id: videoAreaId.value,
-        nombre_area: nombreAreaFinal,
-        dia_organigrama: videoDia.value,
-        titulo: datos.titulo,
-        descripcion: datos.descripcion,
-        prompt_origen: promptVideo.value.trim(),
-        url_video: borradorVideo.value.url_video,
-        origen_video: borradorVideo.value.origen_video,
-        formato_salida: formatoFinal,
-        escenas_video: borradorVideo.value.escenas_video,
-        pregunta_pausa_mitad: datos.preguntaManual,
-        duracion_estimada_segundos: borradorVideo.value.duracion_estimada_segundos,
-        creado_por: usuarioActual.value?.nombre_completo || 'Formador',
-        audiencia_roles: [...rolesNotifVideo.value],
-      })
-    }
-
-    if (datos.subirADia && videoDia.value > 0) {
-      await clienteApi.crearContenidoBloques({
-        area_id: videoAreaId.value || props.areas[0]?.id || 1,
-        nombre_area: nombreAreaFinal,
-        dia_organigrama: videoDia.value,
-        tema: datos.titulo,
-        titulo: datos.titulo,
-        creado_por: usuarioActual.value?.nombre_completo || 'Formador',
-        retroalimentar_ia: false,
-        audiencia_roles: datos.publicarEnFeed ? ['ninguno'] : [...rolesNotifVideo.value],
-        bloques: [
-          {
-            id: `video_${Date.now()}`,
-            tipo: 'video',
-            subtitulo: datos.titulo,
-            contenido: datos.descripcion,
-            url_recurso: borradorVideo.value.url_video || '',
-            formato_salida: formatoFinal,
-            escenas_video: borradorVideo.value.escenas_video,
-            pregunta_pausa_mitad: datos.preguntaManual,
-          },
-        ],
-      })
-    }
-
-    const tituloPublicado = datos.titulo
-    borradorVideo.value = null
-    tituloVideoInput.value = ''
-    promptVideo.value = ''
-    queHacerVideoInput.value = ''
-    urlVideoExterno.value = ''
-    emit('videoPublicado', `«${tituloPublicado}» publicado correctamente.`)
-  } catch (e) {
-    emit('error', e instanceof Error ? e.message : 'Error al publicar la cápsula.')
-  } finally {
-    publicandoVideo.value = false
-  }
-}
 </script>
 
-<!-- [BLOQUE 4 - INTERFAZ DEL ESTUDIO DE VIDEOS Y CÁPSULAS]: -->
+<!-- [BLOQUE 2 - INTERFAZ DEL ESTUDIO DE VIDEOS Y CÁPSULAS]: -->
 <template>
   <div class="grid gap-6 xl:grid-cols-12">
     <div class="space-y-4 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm xl:col-span-5">

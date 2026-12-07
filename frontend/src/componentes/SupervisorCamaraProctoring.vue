@@ -3,28 +3,17 @@ MAPA DEL ARCHIVO: frontend/src/componentes/SupervisorCamaraProctoring.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
   Vigilancia biométrica por cámara web en tiempo real (Proctoring Anti-Fraude)
-  durante quices diarios y evaluación final. Exige permisos reales de cámara y
-  verifica estrictamente que haya exactamente 1 rostro frente a la pantalla;
-  bloquea automáticamente si se deniega la cámara, si no hay rostro o si
-  aparecen 2 o más personas.
+  durante quices diarios y evaluación final. Muestra el visor en vivo, el motor
+  de detección activo y el botón de reintento si la cámara fue denegada.
 
 ¿Con qué otros archivos se conecta?
-  - Delega detección facial y dibujo al módulo: `./proctoring/analizador_fotogramas_camara.ts`.
+  - Usa la lógica de cámara y detección desde: `./proctoring/usar_proctoring_camara.ts`.
   - Consumido por: `../vistas/aprendiz/PantallaQuizProctoring.vue`.
 ============================================================================= -->
 
 <script setup lang="ts">
-// [BLOQUE 1 - IMPORTACIONES Y CONTRATOS]:
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import {
-  cargarMediaPipeDetector,
-  crearFaceDetectorNativo,
-  detectarRostrosPorCromaticidadCanvas,
-  dibujarRecuadrosEnVisor,
-  type CajaRostro,
-  type FaceDetectorNativo,
-  type MediaPipeDetector,
-} from './proctoring/analizador_fotogramas_camara'
+// [BLOQUE 1 - CONTRATOS Y COMPOSABLE DE PROCTORING]:
+import { usarProctoringCamara } from './proctoring/usar_proctoring_camara'
 
 const propiedades = defineProps<{ activo: boolean }>()
 
@@ -35,164 +24,22 @@ const emitir = defineEmits<{
   ): void
 }>()
 
-// [BLOQUE 2 - ESTADO DE CÁMARA Y DETECCIÓN]:
-const videoRef = ref<HTMLVideoElement | null>(null)
-const canvasOverlayRef = ref<HTMLCanvasElement | null>(null)
-const camaraConectada = ref(false)
-const camaraDenegada = ref(false)
-const personasEnPantalla = ref(0)
-const motorDeteccionActivo = ref('Inicializando detector facial IA...')
-const mensajeEstadoCamara = ref('Solicitando permiso de cámara web...')
-
-let streamCamara: MediaStream | null = null
-let intervaloDeteccion: number | null = null
-let canvasOculto: HTMLCanvasElement | null = null
-let detectorMediaPipe: MediaPipeDetector | null = null
-let detectorNativo: FaceDetectorNativo | null = null
-let lecturasMultiplesConsecutivas = 0
-
-// [BLOQUE 3 - EVALUACIÓN ESTRICTA DE BLOQUEO]:
-function evaluarEstadoBloqueo(cantidad: number, cajas: CajaRostro[] = []): void {
-  personasEnPantalla.value = cantidad
-  dibujarRecuadrosEnVisor(canvasOverlayRef.value, videoRef.value, cajas, cantidad)
-
-  if (cantidad >= 2) {
-    const motivo = `Se detectaron ${cantidad} personas frente a la cámara. El cuestionario se ha BLOQUEADO por seguridad.`
-    mensajeEstadoCamara.value = motivo
-    emitir('cambioBloqueo', { bloqueado: true, personasDetectadas: cantidad, motivo })
-  } else if (cantidad === 0) {
-    const motivo =
-      'No se detecta ningún rostro frente a la cámara. Ubícate frente a la pantalla con buena iluminación.'
-    mensajeEstadoCamara.value = motivo
-    emitir('cambioBloqueo', { bloqueado: true, personasDetectadas: 0, motivo })
-  } else {
-    mensajeEstadoCamara.value = '1 sola persona identificada en cámara. Cuestionario habilitado.'
-    emitir('cambioBloqueo', { bloqueado: false, personasDetectadas: 1, motivo: '' })
-  }
-}
-
-async function analizarFrameDeVideo(): Promise<void> {
-  const video = videoRef.value
-  if (!camaraConectada.value || !video || video.readyState < 2) return
-
-  if (detectorMediaPipe) {
-    try {
-      const res = detectorMediaPipe.detectForVideo(video, performance.now())
-      const cajas: CajaRostro[] = (res?.detections || [])
-        .filter((d) => d.boundingBox)
-        .map((d) => ({
-          x: d.boundingBox!.originX,
-          y: d.boundingBox!.originY,
-          ancho: d.boundingBox!.width,
-          alto: d.boundingBox!.height,
-        }))
-      evaluarEstadoBloqueo(cajas.length, cajas)
-      return
-    } catch {
-      // Continuar a detector secundario
-    }
-  }
-
-  if (detectorNativo) {
-    try {
-      const rostros = await detectorNativo.detect(video)
-      const cajas = (rostros || []).map((r) => ({
-        x: r.boundingBox.x,
-        y: r.boundingBox.y,
-        ancho: r.boundingBox.width,
-        alto: r.boundingBox.height,
-      }))
-      evaluarEstadoBloqueo(cajas.length, cajas)
-      return
-    } catch {
-      // Continuar a analizador YCbCr
-    }
-  }
-
-  if (!canvasOculto) canvasOculto = document.createElement('canvas')
-  const cajasCanvas = detectarRostrosPorCromaticidadCanvas(video, canvasOculto)
-  if (cajasCanvas.length >= 2) {
-    lecturasMultiplesConsecutivas += 1
-    if (lecturasMultiplesConsecutivas >= 2) {
-      evaluarEstadoBloqueo(cajasCanvas.length, cajasCanvas)
-      return
-    }
-  } else {
-    lecturasMultiplesConsecutivas = 0
-  }
-  evaluarEstadoBloqueo(cajasCanvas.length === 0 ? 0 : 1, cajasCanvas.slice(0, 1))
-}
-
-// [BLOQUE 4 - CICLO DE VIDA DE LA CÁMARA]:
-async function iniciarCamara(): Promise<void> {
-  detenerCamara()
-  if (!propiedades.activo) return
-  camaraDenegada.value = false
-  mensajeEstadoCamara.value = 'Solicitando acceso obligatorio a cámara web...'
-
-  cargarMediaPipeDetector().then((det) => {
-    if (det) {
-      detectorMediaPipe = det
-      motorDeteccionActivo.value = 'IA MediaPipe BlazeFace (Multi-Rostro)'
-    }
-  })
-
-  detectorNativo = crearFaceDetectorNativo()
-  if (!detectorMediaPipe) {
-    motorDeteccionActivo.value = detectorNativo
-      ? 'FaceDetector Nativo del Navegador'
-      : 'Escáner Facial Multi-Región en Vivo'
-  }
-
-  try {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Navegador sin soporte de cámara web.')
-    }
-    streamCamara = await navigator.mediaDevices.getUserMedia({
-      video: { width: 320, height: 240, facingMode: 'user' },
-      audio: false,
-    })
-    if (videoRef.value) {
-      videoRef.value.srcObject = streamCamara
-      await videoRef.value.play().catch(() => {})
-    }
-    camaraConectada.value = true
-    analizarFrameDeVideo()
-    intervaloDeteccion = window.setInterval(analizarFrameDeVideo, 650)
-  } catch {
-    camaraConectada.value = false
-    camaraDenegada.value = true
-    personasEnPantalla.value = 0
-    const motivo =
-      'Cámara bloqueada o no detectada. Concede permisos de cámara en el navegador para habilitar la evaluación.'
-    mensajeEstadoCamara.value = motivo
-    emitir('cambioBloqueo', { bloqueado: true, personasDetectadas: 0, motivo })
-  }
-}
-
-function detenerCamara(): void {
-  if (intervaloDeteccion !== null) {
-    clearInterval(intervaloDeteccion)
-    intervaloDeteccion = null
-  }
-  if (streamCamara) {
-    streamCamara.getTracks().forEach((t) => t.stop())
-    streamCamara = null
-  }
-  camaraConectada.value = false
-}
-
-watch(
+const {
+  videoRef,
+  canvasOverlayRef,
+  camaraConectada,
+  camaraDenegada,
+  personasEnPantalla,
+  motorDeteccionActivo,
+  mensajeEstadoCamara,
+  iniciarCamara,
+} = usarProctoringCamara(
   () => propiedades.activo,
-  (nuevo) => (nuevo ? iniciarCamara() : detenerCamara()),
+  (datos) => emitir('cambioBloqueo', datos),
 )
-onMounted(() => {
-  if (propiedades.activo) iniciarCamara()
-})
-onBeforeUnmount(() => detenerCamara())
 </script>
 
-<!-- [BLOQUE 5 - VISOR DE PROCTORING EN VIVO]: -->
+<!-- [BLOQUE 2 - VISOR DE PROCTORING EN VIVO]: -->
 <template>
   <section
     class="rounded-[2.25rem] border p-5 shadow-md transition"

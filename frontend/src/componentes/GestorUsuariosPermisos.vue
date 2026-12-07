@@ -7,26 +7,19 @@ MAPA DEL ARCHIVO: frontend/src/componentes/GestorUsuariosPermisos.vue
   directorio por rol o búsqueda, activen/suspendan cuentas y editen perfiles.
 
 ¿Con qué otros archivos se conecta?
+  - Usa lógica del directorio desde: `./usuarios/usar_directorio_usuarios.ts`.
   - Orquesta subcomponentes en: `./usuarios/` (`FormularioCrearUsuario.vue`,
     `TarjetaUsuarioDirectorio.vue`, `ModalEditarUsuario.vue`).
-  - Se comunica con el backend mediante: `../servicios/cliente_api.ts`.
   - Consumido por: `../vistas/VistaFormador.vue` y `../vistas/VistaSupervisor.vue`.
 ============================================================================= -->
 
 <script setup lang="ts">
 // [BLOQUE 1 - IMPORTACIONES Y CONTRATOS]:
-import { computed, onMounted, ref } from 'vue'
-import { clienteApi } from '../servicios/cliente_api'
-import type {
-  AreaCapacitacion,
-  DatosCrearUsuario,
-  RolUsuario,
-  UsuarioAutenticado,
-} from '../tipos/modelos'
+import type { DatosCrearUsuario, UsuarioAutenticado } from '../tipos/modelos'
 import FormularioCrearUsuario from './usuarios/FormularioCrearUsuario.vue'
 import ModalEditarUsuario from './usuarios/ModalEditarUsuario.vue'
 import TarjetaUsuarioDirectorio from './usuarios/TarjetaUsuarioDirectorio.vue'
-import { limpiarNombreUsuario } from './usuarios/catalogo_permisos'
+import { usarDirectorioUsuarios } from './usuarios/usar_directorio_usuarios'
 
 const propiedades = defineProps<{
   usuarios: UsuarioAutenticado[]
@@ -39,206 +32,36 @@ const emitir = defineEmits<{
   (evento: 'usuarioEliminado', usuarioId: number): void
 }>()
 
-// [BLOQUE 2 - ESTADO GLOBAL DEL DIRECTORIO Y ÁREAS]:
-const listaAreasDisponibles = ref<AreaCapacitacion[]>([])
-const guardandoArea = ref(false)
-const coordinadorEditandoAreas = ref<UsuarioAutenticado | null>(null)
-const filtroRolUsuario = ref<'todos' | RolUsuario>('todos')
-const busquedaUsuario = ref('')
-
-const usuarioEditando = ref<UsuarioAutenticado | null>(null)
-const guardandoEdicion = ref(false)
-const eliminandoUsuarioId = ref<number | null>(null)
-const idsEliminados = ref<number[]>([])
-const mensajeExito = ref('')
-const mensajeError = ref('')
-
-const filtrosRol: Array<{ id: 'todos' | RolUsuario; etiqueta: string }> = [
-  { id: 'todos', etiqueta: 'Todos' },
-  { id: 'aprendiz', etiqueta: 'Practicantes' },
-  { id: 'colaborador', etiqueta: 'Colaboradores' },
-  { id: 'coordinador', etiqueta: 'Coordinadores' },
-  { id: 'formador', etiqueta: 'Formadores' },
-  { id: 'supervisor', etiqueta: 'Supervisores' },
-]
-
-// [BLOQUE 3 - FILTROS COMPUTADOS]:
-const usuariosVisibles = computed(() =>
-  propiedades.usuarios.filter((u) => !idsEliminados.value.includes(u.id)),
+const {
+  listaAreasDisponibles,
+  guardandoArea,
+  coordinadorEditandoAreas,
+  filtroRolUsuario,
+  busquedaUsuario,
+  usuarioEditando,
+  guardandoEdicion,
+  eliminandoUsuarioId,
+  mensajeExito,
+  mensajeError,
+  filtrosRol,
+  usuariosVisibles,
+  usuariosFiltrados,
+  contarPorRol,
+  crearAreaRapida,
+  alternarAreaUsuario,
+  crearAreaYAsignar,
+  renombrarArea,
+  alternarQuizDiarioUsuario,
+  guardarEdicionUsuario,
+  eliminarUsuario,
+} = usarDirectorioUsuarios(
+  () => propiedades.usuarios,
+  () => propiedades.rolCreador,
+  (id) => emitir('usuarioEliminado', id),
 )
-
-const usuariosFiltrados = computed(() => {
-  const q = busquedaUsuario.value.trim().toLowerCase()
-  return usuariosVisibles.value.filter((u) => {
-    if (filtroRolUsuario.value !== 'todos' && u.rol !== filtroRolUsuario.value) return false
-    if (!q) return true
-    return (
-      u.nombre_completo.toLowerCase().includes(q) ||
-      u.identificador_acceso.toLowerCase().includes(q) ||
-      (u.areas_asignadas || []).some((a) => a.toLowerCase().includes(q))
-    )
-  })
-})
-
-function contarPorRol(rol: 'todos' | RolUsuario): number {
-  if (rol === 'todos') return usuariosVisibles.value.length
-  return usuariosVisibles.value.filter((u) => u.rol === rol).length
-}
-
-// [BLOQUE 4 - ACCIONES CONTRA EL BACKEND]:
-async function cargarAreasDisponibles(): Promise<void> {
-  try {
-    listaAreasDisponibles.value = await clienteApi.listarAreas()
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'No fue posible cargar áreas.'
-  }
-}
-
-async function crearAreaRapida(nombreArea: string): Promise<void> {
-  guardandoArea.value = true
-  mensajeError.value = ''
-  try {
-    await clienteApi.crearAreaCapacitacion({
-      nombre_area: nombreArea,
-      creado_por: propiedades.rolCreador,
-    })
-    await cargarAreasDisponibles()
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'Error al crear área.'
-  } finally {
-    guardandoArea.value = false
-  }
-}
-
-async function alternarAreaUsuario({
-  usuario,
-  nombreArea,
-}: {
-  usuario: UsuarioAutenticado
-  nombreArea: string
-}): Promise<void> {
-  const actuales = Array.isArray(usuario.areas_asignadas) ? [...usuario.areas_asignadas] : []
-  const idx = actuales.findIndex((a) => a.toLowerCase() === nombreArea.toLowerCase())
-  if (idx >= 0) actuales.splice(idx, 1)
-  else actuales.push(nombreArea)
-  try {
-    await clienteApi.actualizarPermisosUsuario(usuario.id, { areas_asignadas: actuales })
-    usuario.areas_asignadas = actuales
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'No se pudo actualizar el área.'
-  }
-}
-
-async function crearAreaYAsignar({
-  usuario,
-  nombreArea,
-}: {
-  usuario: UsuarioAutenticado
-  nombreArea: string
-}): Promise<void> {
-  guardandoArea.value = true
-  try {
-    const creada = await clienteApi.crearAreaCapacitacion({
-      nombre_area: nombreArea,
-      creado_por: propiedades.rolCreador,
-    })
-    await cargarAreasDisponibles()
-    await alternarAreaUsuario({ usuario, nombreArea: creada.nombre_area })
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'No se pudo crear ni asignar el área.'
-  } finally {
-    guardandoArea.value = false
-  }
-}
-
-async function renombrarArea({
-  area,
-  nuevoNombre,
-}: {
-  area: AreaCapacitacion
-  nuevoNombre: string
-}): Promise<void> {
-  const anterior = area.nombre_area
-  guardandoArea.value = true
-  try {
-    const actualizada = await clienteApi.editarAreaCapacitacion(area.id, nuevoNombre)
-    for (const u of propiedades.usuarios) {
-      if (Array.isArray(u.areas_asignadas)) {
-        u.areas_asignadas = u.areas_asignadas.map((a) =>
-          a.toLowerCase() === anterior.toLowerCase() ? actualizada.nombre_area : a,
-        )
-      }
-    }
-    await cargarAreasDisponibles()
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'Error al renombrar el área.'
-  } finally {
-    guardandoArea.value = false
-  }
-}
-
-async function alternarQuizDiarioUsuario(u: UsuarioAutenticado): Promise<void> {
-  const nuevoValor = !Boolean(u.tomar_en_cuenta_quiz_diario)
-  try {
-    await clienteApi.actualizarPermisosUsuario(u.id, { tomar_en_cuenta_quiz_diario: nuevoValor })
-    u.tomar_en_cuenta_quiz_diario = nuevoValor
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'No se pudo cambiar modo de quiz.'
-  }
-}
-
-async function guardarEdicionUsuario(datos: {
-  id: number
-  nombre_completo: string
-  identificador_acceso: string
-  clave_acceso?: string
-  rol: RolUsuario
-  activo: boolean
-  permisos: string[]
-}): Promise<void> {
-  guardandoEdicion.value = true
-  mensajeError.value = ''
-  mensajeExito.value = ''
-  try {
-    const actualizado = await clienteApi.editarUsuarioCompleto(datos.id, {
-      nombre_completo: datos.nombre_completo,
-      identificador_acceso: datos.identificador_acceso,
-      clave_acceso: datos.clave_acceso,
-      rol: datos.rol,
-      activo: datos.activo,
-      permisos: datos.permisos,
-    })
-    if (usuarioEditando.value) Object.assign(usuarioEditando.value, actualizado)
-    mensajeExito.value = `Usuario "${actualizado.nombre_completo}" actualizado correctamente.`
-    usuarioEditando.value = null
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'No fue posible guardar cambios.'
-  } finally {
-    guardandoEdicion.value = false
-  }
-}
-
-async function eliminarUsuario(u: UsuarioAutenticado): Promise<void> {
-  eliminandoUsuarioId.value = u.id
-  mensajeError.value = ''
-  mensajeExito.value = ''
-  try {
-    await clienteApi.eliminarUsuario(u.id)
-    if (!idsEliminados.value.includes(u.id)) idsEliminados.value.push(u.id)
-    if (usuarioEditando.value?.id === u.id) usuarioEditando.value = null
-    emitir('usuarioEliminado', u.id)
-    mensajeExito.value = `Usuario "${limpiarNombreUsuario(u.nombre_completo)}" eliminado.`
-  } catch (e) {
-    mensajeError.value = e instanceof Error ? e.message : 'No fue posible eliminar el usuario.'
-  } finally {
-    eliminandoUsuarioId.value = null
-  }
-}
-
-onMounted(() => cargarAreasDisponibles())
 </script>
 
-<!-- [BLOQUE 5 - INTERFAZ PRINCIPAL]: -->
+<!-- [BLOQUE 2 - INTERFAZ PRINCIPAL]: -->
 <template>
   <div class="grid gap-7 xl:grid-cols-12">
     <FormularioCrearUsuario

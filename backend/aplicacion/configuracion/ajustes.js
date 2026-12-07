@@ -43,6 +43,9 @@ const urlNormalizadaBd = urlCrudaBd.replace(/^postgresql\+[a-z0-9_]+:\/\//i, 'po
 export const ajustes = {
   NOMBRE_PROYECTO: 'Plataforma Empresarial de Evaluación Adaptativa con IA (Node.js + Vue 3)',
   VERSION_API: '1.0.0',
+  VERSION_APP_WEB: '1.0.0',
+  VERSION_APP_PC_ACTUAL: '1.0.0',
+  VERSION_APP_PC_MINIMA: '1.0.0',
   PUERTO_BACKEND: Number(process.env.PUERTO_BACKEND || 8000),
   PUERTO_FRONTEND: Number(process.env.PUERTO_FRONTEND || 5173),
   URL_FRONTEND:

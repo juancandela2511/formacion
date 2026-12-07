@@ -2,31 +2,21 @@
 MAPA DEL ARCHIVO: frontend/src/vistas/formador/GestorMaterialCerebroIa.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
-  Gestiona el apartado "Subir Material para la IA" del Formador:
-  - Formulario con Área y Día opcionales (`0`), alcance por área/transversal,
-    sin selector redundante de "Tipo de Contenido", y carga universal de archivos
-    que autocompleta los campos y transcribe el 100% del documento.
-  - Guarda el material exclusivamente para el cerebro interno de la IA (Chat IA,
-    Juegos y Quices) sin disparar notificaciones a practicantes ni otros roles.
-  - Muestra el filtro circular de 12 días y las tarjetas de la Base Activa IA con
-    confirmación explícita antes de eliminar y apertura de detalle con doble clic.
+  Gestiona el apartado "Subir Material para la IA" del Formador: carga universal
+  de documentos para el cerebro interno de la IA, filtro por días (`D1..D12`) y
+  tarjetas de la Base Activa IA con detalle en doble clic.
 
 ¿Con qué otros archivos se conecta?
-  - Importa `clienteApi` desde `../../servicios/cliente_api`.
-  - Importa `procesarArchivoUniversalIa` desde `./utilidades_material_ia`.
+  - Usa lógica del gestor desde: `./usar_gestor_material_ia.ts`.
   - Es utilizado por `frontend/src/vistas/VistaFormador.vue`.
 ============================================================================= -->
 
 <script setup lang="ts">
-// [BLOQUE 1 - IMPORTACIONES]:
-// Importamos Vue 3, cliente API, tipos de modelos y el procesador documental IA.
-import { computed, ref } from 'vue'
-import { clienteApi } from '../../servicios/cliente_api'
-import type { AreaCapacitacion, MaterialEstudio, TipoRecursoEstudio } from '../../tipos/modelos'
-import { procesarArchivoUniversalIa, type MaterialConArea } from './utilidades_material_ia'
+// [BLOQUE 1 - IMPORTACIONES Y CONTRATOS]:
+import type { AreaCapacitacion } from '../../tipos/modelos'
+import type { MaterialConArea } from './utilidades_material_ia'
+import { usarGestorMaterialIa } from './usar_gestor_material_ia'
 
-// [BLOQUE 2 - PROPIEDADES, EVENTOS Y ESTADOS DEL FORMULARIO]:
-// Declaramos entradas de áreas y estados locales de carga y filtrado por día.
 const props = defineProps<{
   areas: AreaCapacitacion[]
   nombreFormador: string
@@ -39,151 +29,42 @@ const emitir = defineEmits<{
   (e: 'notificarError', mensaje: string): void
 }>()
 
-const areaSeleccionadaId = ref(0)
-const diaSeleccionado = ref(0)
-const tituloDocumentoDia = ref('')
-const temaEspecificoDia = ref('')
-const subtemaEspecifico = ref('')
-const palabrasClave = ref('')
-const alcanceContenido = ref<'especifico' | 'varias_areas' | 'transversal'>('transversal')
-const otrasAreasSeleccionadas = ref<string[]>([])
-const contenidoTextoIa = ref('')
-const tipoRecursoSeleccionado = ref<TipoRecursoEstudio>('texto')
-const nombreArchivoAdjunto = ref('')
-const archivoBase64Adjunto = ref('')
-const procesandoArchivo = ref(false)
-const mostrarTodoElContenidoArea = ref(true)
-
-// [BLOQUE 3 - LÓGICA DE FILTRADO, CARGA UNIVERSAL Y CRUD INTERNO IA]:
-// Calculamos la lista de materiales y ejecutamos alta silenciosa y baja con confirmación.
-const areaActiva = computed(() =>
-  areaSeleccionadaId.value > 0
-    ? props.areas.find((a) => a.id === areaSeleccionadaId.value) || null
-    : null,
+const {
+  areaSeleccionadaId,
+  diaSeleccionado,
+  tituloDocumentoDia,
+  temaEspecificoDia,
+  subtemaEspecifico,
+  palabrasClave,
+  alcanceContenido,
+  otrasAreasSeleccionadas,
+  contenidoTextoIa,
+  tipoRecursoSeleccionado,
+  nombreArchivoAdjunto,
+  archivoBase64Adjunto,
+  procesandoArchivo,
+  mostrarTodoElContenidoArea,
+  areaActiva,
+  todosLosMaterialesGlobal,
+  materialesVisibles,
+  materialesDelDia,
+  alternarOtraArea,
+  limpiarArchivoAdjunto,
+  manejarSeleccionArchivoIa,
+  subirInformacionIa,
+  eliminarInformacionIa,
+} = usarGestorMaterialIa(
+  () => props.areas,
+  () => props.nombreFormador,
+  {
+    onActualizado: () => emitir('actualizado'),
+    onExito: (msg) => emitir('notificarExito', msg),
+    onError: (msg) => emitir('notificarError', msg),
+  },
 )
-
-const todosLosMaterialesGlobal = computed<MaterialConArea[]>(() => {
-  const lista: MaterialConArea[] = []
-  for (const area of props.areas) {
-    for (const mat of area.materiales || []) {
-      lista.push({ ...mat, nombre_area: area.nombre_area })
-    }
-  }
-  return lista.sort((a, b) => b.id - a.id)
-})
-
-function materialesDelDia(d: number): MaterialConArea[] {
-  const fuente: MaterialConArea[] = areaActiva.value
-    ? (areaActiva.value.materiales || []).map((m) => ({ ...m, nombre_area: areaActiva.value?.nombre_area }))
-    : todosLosMaterialesGlobal.value
-  return fuente.filter((m) => Number(m.dia_organigrama || 0) === d)
-}
-
-const materialesVisibles = computed<MaterialConArea[]>(() =>
-  mostrarTodoElContenidoArea.value ? todosLosMaterialesGlobal.value : materialesDelDia(diaSeleccionado.value),
-)
-
-function alternarOtraArea(nombreArea: string): void {
-  const idx = otrasAreasSeleccionadas.value.indexOf(nombreArea)
-  if (idx >= 0) otrasAreasSeleccionadas.value.splice(idx, 1)
-  else otrasAreasSeleccionadas.value.push(nombreArea)
-}
-
-function limpiarArchivoAdjunto(): void {
-  nombreArchivoAdjunto.value = ''
-  archivoBase64Adjunto.value = ''
-  tipoRecursoSeleccionado.value = 'texto'
-}
-
-async function manejarSeleccionArchivoIa(evento: Event): Promise<void> {
-  const input = evento.target as HTMLInputElement
-  const archivo = input.files?.[0]
-  if (!archivo) return
-  procesandoArchivo.value = true
-  try {
-    const res = await procesarArchivoUniversalIa(archivo)
-    nombreArchivoAdjunto.value = res.nombreArchivo
-    archivoBase64Adjunto.value = res.archivoBase64
-    tipoRecursoSeleccionado.value = res.tipoRecurso
-    tituloDocumentoDia.value = res.tituloSugerido
-    temaEspecificoDia.value = res.temaSugerido
-    subtemaEspecifico.value = res.subtemaSugerido
-    if (res.palabrasClaveSugeridas) palabrasClave.value = res.palabrasClaveSugeridas
-    contenidoTextoIa.value = res.contenidoExtraido
-    if (res.mensajeError) emitir('notificarError', res.mensajeError)
-    else if (res.mensajeExito) emitir('notificarExito', res.mensajeExito)
-  } catch (e) {
-    emitir('notificarError', e instanceof Error ? e.message : 'Error al procesar el archivo seleccionado.')
-  } finally {
-    procesandoArchivo.value = false
-    input.value = ''
-  }
-}
-
-async function subirInformacionIa(): Promise<void> {
-  try {
-    const esGeneral = areaSeleccionadaId.value === 0 || alcanceContenido.value === 'transversal'
-    const areaPrincipalNombre = areaActiva.value?.nombre_area || ''
-    const areasAplicacion = esGeneral
-      ? props.areas.map((a) => a.nombre_area)
-      : alcanceContenido.value === 'varias_areas'
-        ? Array.from(new Set([areaPrincipalNombre, ...otrasAreasSeleccionadas.value].filter(Boolean)))
-        : areaPrincipalNombre
-          ? [areaPrincipalNombre]
-          : []
-
-    await clienteApi.cargarMaterialEstudio({
-      area_id: areaSeleccionadaId.value,
-      dia_organigrama: diaSeleccionado.value,
-      titulo_documento: tituloDocumentoDia.value.trim(),
-      tema_especifico: temaEspecificoDia.value.trim() || tituloDocumentoDia.value.trim(),
-      contenido_texto: contenidoTextoIa.value.trim(),
-      tipo_recurso: tipoRecursoSeleccionado.value,
-      nombre_archivo: nombreArchivoAdjunto.value,
-      archivo_base64: archivoBase64Adjunto.value,
-      es_transversal: esGeneral,
-      areas_aplicacion: areasAplicacion,
-      subtema: subtemaEspecifico.value.trim(),
-      palabras_clave: palabrasClave.value.trim(),
-      tipo_documento_objetivo: 'Base de Conocimiento IA',
-      audiencia_roles: ['ninguno'],
-      creado_por: props.nombreFormador,
-    })
-    const etiquetaDia = diaSeleccionado.value > 0 ? `Día ${diaSeleccionado.value}` : 'Sin día específico (General)'
-    emitir(
-      'notificarExito',
-      `Información cargada internamente a la IA (${etiquetaDia} · ${esGeneral ? 'General / Todas las áreas' : areasAplicacion.join(', ')}). Lista para Chat IA y Creador de Juegos.`,
-    )
-    tituloDocumentoDia.value = ''
-    temaEspecificoDia.value = ''
-    subtemaEspecifico.value = ''
-    palabrasClave.value = ''
-    otrasAreasSeleccionadas.value = []
-    contenidoTextoIa.value = ''
-    limpiarArchivoAdjunto()
-    emitir('actualizado')
-  } catch (e) {
-    emitir('notificarError', e instanceof Error ? e.message : 'Error al subir contenido para la IA.')
-  }
-}
-
-async function eliminarInformacionIa(material: MaterialEstudio): Promise<void> {
-  const confirmado = window.confirm(
-    `¿Seguro que deseas eliminar «${material.titulo_documento}» de la Base de Conocimiento IA?`,
-  )
-  if (!confirmado) return
-  try {
-    const res = await clienteApi.eliminarMaterialEstudio(material.id)
-    emitir('notificarExito', `${res.mensaje} («${material.titulo_documento}» eliminado).`)
-    emitir('actualizado')
-  } catch (e) {
-    emitir('notificarError', e instanceof Error ? e.message : 'No fue posible eliminar el documento.')
-  }
-}
 </script>
 
-<!-- [BLOQUE 4 - INTERFAZ DEL GESTOR DE MATERIAL IA]:
-Columna izquierda para carga documental universal y columna derecha con selector de días y tarjetas. -->
+<!-- [BLOQUE 2 - INTERFAZ DEL GESTOR DE MATERIAL IA]: -->
 <template>
   <div class="grid gap-7 xl:grid-cols-12">
     <form @submit.prevent="subirInformacionIa" class="space-y-4 rounded-[2.25rem] border border-slate-200/90 bg-white p-6 shadow-md sm:p-7 xl:col-span-4">
@@ -193,9 +74,6 @@ Columna izquierda para carga documental universal y columna derecha con selector
         </div>
         <div>
           <h3 class="text-lg font-black text-slate-900">Subir Material para la IA</h3>
-          <p class="text-[11px] font-semibold text-slate-500">
-            Uso interno exclusivo del Chat IA, Creador de Juegos y Quices (no envía notificaciones).
-          </p>
         </div>
       </div>
 
@@ -212,7 +90,7 @@ Columna izquierda para carga documental universal y columna derecha con selector
         <div class="grid grid-cols-3 gap-1.5">
           <button type="button" @click="alcanceContenido = 'especifico'" class="rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition" :class="alcanceContenido === 'especifico' ? 'bg-[#26287A] text-white shadow-xs' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'">Solo esta área</button>
           <button type="button" @click="alcanceContenido = 'varias_areas'" class="rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition" :class="alcanceContenido === 'varias_areas' ? 'bg-indigo-600 text-white shadow-xs' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'">También a otras</button>
-          <button type="button" @click="alcanceContenido = 'transversal'" class="rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition" :class="alcanceContenido === 'transversal' ? 'bg-amber-600 text-white shadow-xs' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'">Todas (General)</button>
+          <button type="button" @click="alcanceContenido = 'transversal'" class="rounded-full px-2.5 py-1.5 text-[11px] font-extrabold transition" :class="alcanceContenido === 'transversal' ? 'bg-amber-600 text-white shadow-xs' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-100'">General</button>
         </div>
         <div v-if="alcanceContenido === 'varias_areas'" class="flex flex-wrap gap-1.5 pt-1">
           <button
@@ -258,7 +136,7 @@ Columna izquierda para carga documental universal y columna derecha con selector
       <textarea v-model="contenidoTextoIa" rows="4" required placeholder="Contenido extraído o protocolo verificado para la IA..." class="w-full rounded-3xl border border-slate-300 p-4 text-xs"></textarea>
 
       <button type="submit" :disabled="procesandoArchivo" class="w-full rounded-full bg-emerald-600 py-3 text-sm font-black text-white shadow-md hover:bg-emerald-700 disabled:opacity-50">
-        {{ procesandoArchivo ? 'Procesando archivo...' : '+ Alimentar IA (Chat y Juegos)' }}
+        {{ procesandoArchivo ? 'Procesando archivo...' : '+ Subir ' }}
       </button>
     </form>
 

@@ -86,7 +86,7 @@ async function iniciarServidorNode() {
   await verificarConexionBaseDatos()
   await ejecutarSemillaInicial()
 
-  aplicacionApi.listen(ajustes.PUERTO_BACKEND, '0.0.0.0', async () => {
+  aplicacionApi.listen(ajustes.PUERTO_BACKEND, async () => {
     const diagnosticoInicial = await obtenerDiagnosticoCompletoSistema()
     imprimirReporteConsolaSistema(diagnosticoInicial, 1)
 

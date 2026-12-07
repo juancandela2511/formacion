@@ -2,63 +2,74 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/servicios/generador_app_pc.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Ensambla la aplicación de escritorio ultraligera para Windows (`.hta`, ~12 KB)
-//   combinando estilos corporativos, vistas y cliente de notificaciones en tiempo
-//   real con persistencia local y autoarranque por usuario (`HKCU\...\Run`).
+//   Ensambla el instalador descargable `Contigo_Notificaciones_PC.cmd` (texto
+//   plano sin Base64 ni VBScript) que extrae y ejecuta el servicio nativo
+//   Windows WinForms (`Contigo_Notificaciones_PC.ps1`) con `TopMost = $true`
+//   real y autoarranque silencioso en `HKCU\...\Run`.
 //
 // ¿Con qué otros archivos se conecta?
-//   - Importa plantillas desde: `./app_pc/estilos_vista_hta.js`.
-//   - Importa lógica JS desde: `./app_pc/logica_cliente_hta.js`.
+//   - Importa `ajustes` desde: `../configuracion/ajustes.js`.
+//   - Importa bloques WinForms desde: `./app_pc/ps_winforms_*.js`.
 //   - Expuesto en: `GET /api/coordinador/descargar-app-pc`.
 // ==============================================================================
 
-// [BLOQUE 1 - IMPORTACIONES]:
-import {
-  CUERPO_HTML_APP_PC_HTA,
-  ESTILOS_APP_PC_HTA,
-} from './app_pc/estilos_vista_hta.js'
-import { generarScriptClienteHta } from './app_pc/logica_cliente_hta.js'
+import { ajustes } from '../configuracion/ajustes.js'
+import { generarBloqueWinFormsAlerta } from './app_pc/ps_winforms_alerta.js'
+import { generarBloqueWinFormsLogin } from './app_pc/ps_winforms_login.js'
+import { generarBloqueWinFormsNucleo } from './app_pc/ps_winforms_nucleo.js'
 
-// [BLOQUE 2 - ENSAMBLAJE Y SANITIZACIÓN DE URL BASE]:
+/**
+ * Sanitiza la URL base del servidor para incrustarla de forma segura.
+ */
 function sanitizarUrlBaseServidor(urlCruda) {
-  const candidata = String(urlCruda || 'http://localhost:8000')
+  const candidata = String(urlCruda || `http://localhost:${ajustes.PUERTO_BACKEND}`)
     .replace(/["'<>\\]/g, '')
     .replace(/\/+$/, '')
-  return /^https?:\/\//i.test(candidata) ? candidata : 'http://localhost:8000'
+  return /^https?:\/\//i.test(candidata)
+    ? candidata
+    : `http://localhost:${ajustes.PUERTO_BACKEND}`
 }
 
-export function generarAppPcHta(urlServidorBase) {
+/**
+ * Genera el contenido completo de `Contigo_Notificaciones_PC.cmd`, que instala
+ * localmente el servicio nativo Windows WinForms sin depender de `.vbs` ni `.hta`.
+ */
+export function generarAppPcCmd(urlServidorBase) {
   const urlLimpia = sanitizarUrlBaseServidor(urlServidorBase)
-  const scriptCliente = generarScriptClienteHta(urlLimpia)
+  const versionAppPc = ajustes.VERSION_APP_PC_ACTUAL || '1.0.0'
+  const scriptPs = [
+    generarBloqueWinFormsNucleo(urlLimpia, versionAppPc),
+    generarBloqueWinFormsLogin(),
+    generarBloqueWinFormsAlerta(),
+  ].join('\r\n')
 
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta http-equiv="x-ua-compatible" content="IE=9" />
-  <title>Contigo Notificaciones PC</title>
-  <HTA:APPLICATION
-    ID="ContigoNotifApp"
-    APPLICATIONNAME="ContigoNotificacionesPC"
-    BORDER="none"
-    CAPTION="no"
-    SHOWINTASKBAR="yes"
-    SINGLEINSTANCE="yes"
-    SYSMENU="no"
-    SCROLL="no"
-    CONTEXTMENU="no"
-    MAXIMIZEBUTTON="no"
-    MINIMIZEBUTTON="no"
-    WINDOWSTATE="normal"
-  />
-  <style>${ESTILOS_APP_PC_HTA}</style>
-</head>
-<body>
-${CUERPO_HTML_APP_PC_HTA}
-  <script type="text/javascript">${scriptCliente}</script>
-</body>
-</html>`
+  const cabeceraCmd = [
+    '@echo off',
+    'chcp 65001 >nul',
+    'title Contigo Notificaciones PC v' + versionAppPc,
+    'echo Iniciando Contigo Notificaciones PC v' + versionAppPc + '...',
+    'set "APPDIR=%LOCALAPPDATA%\\ContigoNotificaciones"',
+    'if not exist "%APPDIR%" mkdir "%APPDIR%"',
+    'set "PSFILE=%APPDIR%\\Contigo_Notificaciones_PC.ps1"',
+    `> "%APPDIR%\\servidor.txt" echo ${urlLimpia}`,
+    'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$raw=Get-Content -LiteralPath \'%~f0\' -Raw -Encoding UTF8; $m=\'###PS_START###\'; $i=$raw.IndexOf($m); if($i -lt 0){exit 1}; $ps=$raw.Substring($i+$m.Length).TrimStart(); [IO.File]::WriteAllText(\'%PSFILE%\',$ps,[Text.UTF8Encoding]::new($true))"',
+    'if errorlevel 1 (',
+    '  echo.',
+    '  echo [ERROR] Windows bloqueo la ejecucion de PowerShell. Haz clic derecho ^> Propiedades ^> Desbloquear y vuelve a abrir.',
+    '  pause',
+    '  exit /b 1',
+    ')',
+    'reg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v "ContigoNotificaciones" /t REG_SZ /d "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File \\"%PSFILE%\\"" /f >nul 2>&1',
+    'start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File "%PSFILE%"',
+    'exit /b 0',
+    '###PS_START###',
+  ].join('\r\n')
+
+  return `${cabeceraCmd}\r\n${scriptPs}\r\n`
 }
 
-// [BLOQUE 3 - EXPORTACIÓN POR DEFECTO]:
-export default { generarAppPcHta }
+// Aliases de compatibilidad hacia atrás
+export const generarAppPcVbs = generarAppPcCmd
+export const generarAppPcHta = generarAppPcCmd
+
+export default { generarAppPcCmd, generarAppPcVbs, generarAppPcHta }

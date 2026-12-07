@@ -10,6 +10,7 @@
 //
 // ¿Con qué otros archivos se conecta?
 //   - Montado por: `backend/aplicacion/rutas/rutas_coordinador.js`.
+//   - Importa lógica multinivel desde: `./generador_juegos_multinivel.js`.
 //   - Importa servicios desde: `../../servicios/servicio_juegos_video_ia.js`.
 // ==============================================================================
 
@@ -21,11 +22,11 @@ import {
   listarAreasConMateriales,
   listarPublicacionesVideo,
 } from '../../modelos/area_material.js'
-import { extraerTextoDePdfBase64 } from '../../servicios/extractor_pdf.js'
 import {
   generarJuegoClasicoIa,
   generarVideoExplicativoIa,
 } from '../../servicios/servicio_juegos_video_ia.js'
+import { generarJuegoMultinivel } from './generador_juegos_multinivel.js'
 import {
   extraerTextoDesdeUrlWeb,
   resolverMaterialesPorFuente,
@@ -33,31 +34,14 @@ import {
 
 export const enrutadorCreadorIa = Router()
 
-// [BLOQUE 1 - DIVISIÓN EN NIVELES PARA MATERIALES EXTENSOS]:
-function dividirTextoEnNiveles(textoCompleto, cantidadNiveles) {
-  const limpio = String(textoCompleto || '').trim()
-  if (cantidadNiveles <= 1 || limpio.length < 300) return [limpio]
-  const lineas = limpio.split(/\r?\n+/).filter((l) => l.trim().length > 0)
-  if (lineas.length >= cantidadNiveles * 2) {
-    const tamanoBloque = Math.ceil(lineas.length / cantidadNiveles)
-    const partes = []
-    for (let i = 0; i < cantidadNiveles; i += 1) {
-      const slice = lineas.slice(i * tamanoBloque, (i + 1) * tamanoBloque).join('\n').trim()
-      if (slice) partes.push(slice)
-    }
-    if (partes.length > 0) return partes
-  }
-  const paso = Math.ceil(limpio.length / cantidadNiveles)
-  const partes = []
-  for (let i = 0; i < cantidadNiveles; i += 1) {
-    const slice = limpio.slice(i * paso, (i + 1) * paso).trim()
-    if (slice) partes.push(slice)
-  }
-  return partes.length > 0 ? partes : [limpio]
-}
+// [BLOQUE 1 - GENERACIÓN Y PUBLICACIÓN DE VIDEOS CÁPSULA IA]:
 
-// [BLOQUE 2 - GENERACIÓN Y PUBLICACIÓN DE VIDEOS CÁPSULA IA]:
-enrutadorCreadorIa.post('/generar-video-ia', async (req, res) => {
+/**
+ * `POST /generar-video-ia`: Genera guion y escenas de video/diapositiva con IA.
+ * @param {import('express').Request} req - Petición HTTP con fuente y prompt.
+ * @param {import('express').Response} res - Respuesta JSON con escenas generadas.
+ */
+async function manejarGenerarVideoIa(req, res) {
   try {
     const cuerpo = req.body || {}
     const areas = await listarAreasConMateriales()
@@ -97,17 +81,27 @@ enrutadorCreadorIa.post('/generar-video-ia', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
 
-enrutadorCreadorIa.get('/publicaciones-video', async (_req, res) => {
+/**
+ * `GET /publicaciones-video`: Lista las publicaciones audiovisuales registradas.
+ * @param {import('express').Request} _req - Petición HTTP.
+ * @param {import('express').Response} res - Respuesta JSON con la lista de videos.
+ */
+async function manejarListarPublicacionesVideo(_req, res) {
   try {
     return res.json(await listarPublicacionesVideo())
   } catch (error) {
     return res.status(500).json({ detail: error.message })
   }
-})
+}
 
-enrutadorCreadorIa.post('/publicaciones-video', async (req, res) => {
+/**
+ * `POST /publicaciones-video`: Publica una cápsula de video y emite su notificación.
+ * @param {import('express').Request} req - Petición HTTP con datos de la publicación.
+ * @param {import('express').Response} res - Respuesta HTTP 201 con el registro creado.
+ */
+async function manejarCrearPublicacionVideo(req, res) {
   try {
     const cuerpo = req.body || {}
     if (String(cuerpo.titulo || '').trim().length < 3) {
@@ -135,9 +129,14 @@ enrutadorCreadorIa.post('/publicaciones-video', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
 
-enrutadorCreadorIa.delete('/publicaciones-video/:id', async (req, res) => {
+/**
+ * `DELETE /publicaciones-video/:id`: Elimina una publicación audiovisual por ID.
+ * @param {import('express').Request} req - Petición HTTP con parámetro `id`.
+ * @param {import('express').Response} res - Confirmación de borrado o HTTP 404.
+ */
+async function manejarEliminarPublicacionVideo(req, res) {
   try {
     const ok = await eliminarPublicacionVideoPorId(req.params.id)
     if (!ok) return res.status(404).json({ detail: 'Publicación de video no encontrada.' })
@@ -145,10 +144,16 @@ enrutadorCreadorIa.delete('/publicaciones-video/:id', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
 
-// [BLOQUE 3 - GENERADORES DE JUEGOS OPERATIVOS Y MULTINIVEL]:
-enrutadorCreadorIa.post('/generar-juego-clasico-ia', async (req, res) => {
+// [BLOQUE 2 - GENERADORES DE JUEGOS OPERATIVOS Y MULTINIVEL]:
+
+/**
+ * `POST /generar-juego-clasico-ia`: Genera un juego clásico de 1 a 4 niveles con IA.
+ * @param {import('express').Request} req - Petición HTTP con tipo de juego y fuente.
+ * @param {import('express').Response} res - Respuesta JSON con bloques generados.
+ */
+async function manejarGenerarJuegoClasicoIa(req, res) {
   try {
     const cuerpo = req.body || {}
     const areas = await listarAreasConMateriales()
@@ -161,84 +166,19 @@ enrutadorCreadorIa.post('/generar-juego-clasico-ia', async (req, res) => {
       })
     }
 
-    const materialesEnriquecidos = fuente.materiales.map((m) => {
-      let contenido = String(m.contenido_texto || '')
-      if (m.tipo_recurso === 'pdf' && m.archivo_base64 && contenido.length < 220) {
-        const extraido = extraerTextoDePdfBase64(m.archivo_base64)
-        if (extraido.length > contenido.length) contenido = extraido
-      }
-      return { ...m, contenido_texto: contenido }
-    })
-
-    const textoTotal = materialesEnriquecidos.map((m) => String(m.contenido_texto || '')).join('\n\n').trim()
-    const nivelesSolicitados = Number(cuerpo.cantidad_niveles || 0)
-    const totalNiveles =
-      nivelesSolicitados > 0
-        ? Math.min(4, Math.max(1, nivelesSolicitados))
-        : textoTotal.length >= 2600 ? 3 : textoTotal.length >= 1100 ? 2 : 1
-
-    const promptEfectivo =
-      promptLimpio ||
-      (materialesEnriquecidos[0]
-        ? `Evalúa ${materialesEnriquecidos[0].tema_especifico} (${materialesEnriquecidos[0].titulo_documento})`
-        : '')
-
-    if (totalNiveles === 1 || textoTotal.length < 300) {
-      const resultado = await generarJuegoClasicoIa({
-        tipo_juego: cuerpo.tipo_juego,
-        prompt_usuario: promptEfectivo,
-        nombre_area: fuente.nombreArea,
-        dia_organigrama: Number(cuerpo.dia_organigrama || 1),
-        materiales_area: materialesEnriquecidos,
-      })
-      return res.json({ ...resultado, bloques: [resultado.bloque], total_niveles: 1 })
-    }
-
-    const trozos = dividirTextoEnNiveles(textoTotal, totalNiveles)
-    const baseMat = materialesEnriquecidos[0] || {
-      id: 0,
-      dia_organigrama: Number(cuerpo.dia_organigrama || 1),
-      titulo_documento: promptEfectivo || 'Contenido de Formación',
-      tema_especifico: promptEfectivo || 'Práctica Operativa',
-    }
-
-    const bloquesNiveles = []
-    let temaFinal = baseMat.tema_especifico || promptEfectivo
-    let tituloFinal = baseMat.titulo_documento || promptEfectivo
-
-    for (let idx = 0; idx < trozos.length; idx += 1) {
-      const numNivel = idx + 1
-      const resNivel = await generarJuegoClasicoIa({
-        tipo_juego: cuerpo.tipo_juego,
-        prompt_usuario: `${promptEfectivo} — Nivel ${numNivel} de ${trozos.length}`,
-        nombre_area: fuente.nombreArea,
-        dia_organigrama: Number(cuerpo.dia_organigrama || 1),
-        materiales_area: [{ ...baseMat, contenido_texto: trozos[idx] }],
-      })
-      if (idx === 0) {
-        temaFinal = resNivel.tema_sugerido || temaFinal
-        tituloFinal = resNivel.titulo_sugerido || tituloFinal
-      }
-      bloquesNiveles.push({
-        ...resNivel.bloque,
-        id: `${resNivel.bloque.id || 'juego'}_nivel_${numNivel}`,
-        subtitulo: `Nivel ${numNivel} de ${trozos.length} · ${resNivel.bloque.subtitulo || tituloFinal}`,
-      })
-    }
-
-    return res.json({
-      tema_sugerido: temaFinal,
-      titulo_sugerido: `${tituloFinal} (${bloquesNiveles.length} Niveles)`,
-      bloque: bloquesNiveles[0],
-      bloques: bloquesNiveles,
-      total_niveles: bloquesNiveles.length,
-    })
+    const resultado = await generarJuegoMultinivel({ cuerpo, fuente, promptLimpio })
+    return res.json(resultado)
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
 
-enrutadorCreadorIa.post('/generar-juego-ia', async (req, res) => {
+/**
+ * `POST /generar-juego-ia`: Crea un juego interactivo rápido a partir de una instrucción libre.
+ * @param {import('express').Request} req - Petición HTTP con `instruccion`, `nombre_area` y `dia_organigrama`.
+ * @param {import('express').Response} res - Respuesta JSON con el bloque de juego creado.
+ */
+async function manejarGenerarJuegoIa(req, res) {
   try {
     const instruccion = String(req.body?.instruccion || '').trim()
     const nombreArea = String(req.body?.nombre_area || 'Operaciones Ontime').trim()
@@ -261,4 +201,11 @@ enrutadorCreadorIa.post('/generar-juego-ia', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ detail: error.message })
   }
-})
+}
+
+enrutadorCreadorIa.post('/generar-video-ia', manejarGenerarVideoIa)
+enrutadorCreadorIa.get('/publicaciones-video', manejarListarPublicacionesVideo)
+enrutadorCreadorIa.post('/publicaciones-video', manejarCrearPublicacionVideo)
+enrutadorCreadorIa.delete('/publicaciones-video/:id', manejarEliminarPublicacionVideo)
+enrutadorCreadorIa.post('/generar-juego-clasico-ia', manejarGenerarJuegoClasicoIa)
+enrutadorCreadorIa.post('/generar-juego-ia', manejarGenerarJuegoIa)

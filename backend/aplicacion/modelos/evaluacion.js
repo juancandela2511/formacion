@@ -2,74 +2,49 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/modelos/evaluacion.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Define en Node.js las tablas `sesiones_quiz` y `preguntas_respondidas` en
-//   PostgreSQL 16. Guarda cada quiz unitario diario (Días 1 a 14) o evaluación
-//   final, incluyendo la modalidad interactiva (`tipo_interaccion` y
-//   `contexto_interactivo_json`, como simulador de bandeja de correo corporativo,
-//   ejercicio de arrastrar y soltar elementos de la operación o caso táctico),
-//   además del registro de incidentes de cámara anti-fraude (proctoring).
+//   Gestiona la persistencia de `sesiones_quiz` (creación, alertas de cámara
+//   anti-fraude, cierre de sesión y listado global) y re-exporta el esquema SQL
+//   y las operaciones sobre `preguntas_respondidas`.
+//
+// ¿Con qué otros archivos se conecta?
+//   - Importa `ejecutarConsulta` y `estadoConexionBd` de: `../configuracion/base_datos.js`.
+//   - Importa `siguienteIdMemoria` de: `./usuarios/criptografia_clave.js`.
+//   - Re-exporta esquema desde: `./evaluaciones/esquema_evaluacion.js`.
+//   - Re-exporta preguntas desde: `./evaluaciones/preguntas_repositorio.js`.
 // ==============================================================================
 
 import { ejecutarConsulta, estadoConexionBd } from '../configuracion/base_datos.js'
+import { SQL_CREAR_TABLAS_EVALUACION } from './evaluaciones/esquema_evaluacion.js'
+import {
+  guardarRespuestaDePregunta,
+  insertarPreguntaQuiz,
+  listarPreguntasDeSesion,
+  listarRespuestasDeAprendiz,
+  listarTodasLasRespuestasRespondidas,
+  obtenerPreguntaPorIdYAprendiz,
+} from './evaluaciones/preguntas_repositorio.js'
 import { siguienteIdMemoria } from './usuarios/criptografia_clave.js'
 
-export const SQL_CREAR_TABLAS_EVALUACION = `
-CREATE TABLE IF NOT EXISTS sesiones_quiz (
-  id SERIAL PRIMARY KEY,
-  aprendiz_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-  cantidad_preguntas INTEGER NOT NULL,
-  dia_organigrama INTEGER NOT NULL DEFAULT 1,
-  es_evaluacion_final BOOLEAN NOT NULL DEFAULT FALSE,
-  alertas_camara INTEGER NOT NULL DEFAULT 0,
-  completado BOOLEAN NOT NULL DEFAULT FALSE,
-  puntaje_obtenido INTEGER NOT NULL DEFAULT 0,
-  fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
+export {
+  SQL_CREAR_TABLAS_EVALUACION,
+  guardarRespuestaDePregunta,
+  insertarPreguntaQuiz,
+  listarPreguntasDeSesion,
+  listarRespuestasDeAprendiz,
+  listarTodasLasRespuestasRespondidas,
+  obtenerPreguntaPorIdYAprendiz,
+}
 
-ALTER TABLE sesiones_quiz
-  ADD COLUMN IF NOT EXISTS dia_organigrama INTEGER NOT NULL DEFAULT 1;
+// [BLOQUE 1 - OPERACIONES SOBRE SESIONES DE QUIZ]:
 
-ALTER TABLE sesiones_quiz
-  ADD COLUMN IF NOT EXISTS es_evaluacion_final BOOLEAN NOT NULL DEFAULT FALSE;
-
-ALTER TABLE sesiones_quiz
-  ADD COLUMN IF NOT EXISTS alertas_camara INTEGER NOT NULL DEFAULT 0;
-
-CREATE TABLE IF NOT EXISTS preguntas_respondidas (
-  id SERIAL PRIMARY KEY,
-  sesion_id INTEGER NOT NULL REFERENCES sesiones_quiz(id) ON DELETE CASCADE,
-  aprendiz_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
-  area_id INTEGER NOT NULL REFERENCES areas_capacitacion(id) ON DELETE CASCADE,
-  nombre_area VARCHAR(100) NOT NULL,
-  dia_organigrama INTEGER NOT NULL DEFAULT 1,
-  es_evaluacion_final BOOLEAN NOT NULL DEFAULT FALSE,
-  tipo_interaccion VARCHAR(40) NOT NULL DEFAULT 'seleccion_multiple',
-  contexto_interactivo_json TEXT NOT NULL DEFAULT '{}',
-  habilidad_evaluada VARCHAR(120) NOT NULL,
-  enunciado_pregunta TEXT NOT NULL,
-  opciones_json TEXT NOT NULL,
-  indice_correcto INTEGER NOT NULL,
-  explicacion_refuerzo TEXT NOT NULL,
-  respondida BOOLEAN NOT NULL DEFAULT FALSE,
-  indice_elegido INTEGER,
-  es_correcta BOOLEAN NOT NULL DEFAULT FALSE,
-  tiempo_segundos REAL NOT NULL DEFAULT 0.0,
-  fecha_respuesta TIMESTAMP
-);
-
-ALTER TABLE preguntas_respondidas
-  ADD COLUMN IF NOT EXISTS dia_organigrama INTEGER NOT NULL DEFAULT 1;
-
-ALTER TABLE preguntas_respondidas
-  ADD COLUMN IF NOT EXISTS es_evaluacion_final BOOLEAN NOT NULL DEFAULT FALSE;
-
-ALTER TABLE preguntas_respondidas
-  ADD COLUMN IF NOT EXISTS tipo_interaccion VARCHAR(40) NOT NULL DEFAULT 'seleccion_multiple';
-
-ALTER TABLE preguntas_respondidas
-  ADD COLUMN IF NOT EXISTS contexto_interactivo_json TEXT NOT NULL DEFAULT '{}';
-`
-
+/**
+ * Crea una nueva sesión de evaluación diaria o evaluación final para un aprendiz.
+ * @param {number|string} aprendizId - ID del aprendiz.
+ * @param {number} cantidadPreguntas - Número total de reactivos de la sesión.
+ * @param {number} [diaOrganigrama=1] - Día del plan de formación (1 a 14).
+ * @param {boolean} [esEvaluacionFinal=false] - Indica si es la evaluación final.
+ * @returns {Promise<object>} Sesión creada.
+ */
 export async function crearSesionQuiz(
   aprendizId,
   cantidadPreguntas,
@@ -104,6 +79,11 @@ export async function crearSesionQuiz(
   return nueva
 }
 
+/**
+ * Incrementa en 1 el contador de alertas de cámara (proctoring) de una sesión.
+ * @param {number|string} sesionId - ID de la sesión de quiz.
+ * @returns {Promise<object|null>} Sesión actualizada o `null` si no existe.
+ */
 export async function registrarAlertaCamaraEnSesion(sesionId) {
   const idNum = Number(sesionId)
   if (!idNum) return null
@@ -122,124 +102,11 @@ export async function registrarAlertaCamaraEnSesion(sesionId) {
   return s
 }
 
-export async function insertarPreguntaQuiz(datos) {
-  const dia = Number(datos.dia_organigrama || 1)
-  const esFinal = Boolean(datos.es_evaluacion_final)
-  const tipo = String(datos.tipo_interaccion || 'seleccion_multiple')
-  const contextoJson = String(datos.contexto_interactivo_json || '{}')
-
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      `INSERT INTO preguntas_respondidas
-       (sesion_id, aprendiz_id, area_id, nombre_area, dia_organigrama, es_evaluacion_final, tipo_interaccion, contexto_interactivo_json, habilidad_evaluada, enunciado_pregunta, opciones_json, indice_correcto, explicacion_refuerzo, respondida)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, FALSE) RETURNING *`,
-      [
-        datos.sesion_id,
-        datos.aprendiz_id,
-        datos.area_id,
-        datos.nombre_area,
-        dia,
-        esFinal,
-        tipo,
-        contextoJson,
-        datos.habilidad_evaluada,
-        datos.enunciado_pregunta,
-        datos.opciones_json,
-        datos.indice_correcto,
-        datos.explicacion_refuerzo,
-      ],
-    )
-    return res.rows[0]
-  }
-  const nueva = {
-    id: siguienteIdMemoria(estadoConexionBd.memoria.preguntas_respondidas),
-    ...datos,
-    dia_organigrama: dia,
-    es_evaluacion_final: esFinal,
-    tipo_interaccion: tipo,
-    contexto_interactivo_json: contextoJson,
-    respondida: false,
-    indice_elegido: null,
-    es_correcta: false,
-    tiempo_segundos: 0,
-    fecha_respuesta: null,
-  }
-  estadoConexionBd.memoria.preguntas_respondidas.push(nueva)
-  return nueva
-}
-
-export async function obtenerPreguntaPorIdYAprendiz(preguntaId, aprendizId) {
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      'SELECT * FROM preguntas_respondidas WHERE id = $1 AND aprendiz_id = $2 LIMIT 1',
-      [Number(preguntaId), Number(aprendizId)],
-    )
-    return res.rows[0] || null
-  }
-  return (
-    estadoConexionBd.memoria.preguntas_respondidas.find(
-      (p) => p.id === Number(preguntaId) && p.aprendiz_id === Number(aprendizId),
-    ) || null
-  )
-}
-
-export async function guardarRespuestaDePregunta(
-  preguntaId,
-  indiceElegido,
-  esCorrecta,
-  tiempoSegundos,
-) {
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      `UPDATE preguntas_respondidas
-       SET respondida = TRUE, indice_elegido = $1, es_correcta = $2, tiempo_segundos = $3, fecha_respuesta = CURRENT_TIMESTAMP
-       WHERE id = $4 RETURNING *`,
-      [Number(indiceElegido), Boolean(esCorrecta), Number(tiempoSegundos), Number(preguntaId)],
-    )
-    return res.rows[0]
-  }
-  const p = estadoConexionBd.memoria.preguntas_respondidas.find(
-    (item) => item.id === Number(preguntaId),
-  )
-  if (!p) return null
-  p.respondida = true
-  p.indice_elegido = Number(indiceElegido)
-  p.es_correcta = Boolean(esCorrecta)
-  p.tiempo_segundos = Number(tiempoSegundos)
-  p.fecha_respuesta = new Date().toISOString()
-  return p
-}
-
-export async function listarRespuestasDeAprendiz(aprendizId) {
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      `SELECT * FROM preguntas_respondidas
-       WHERE aprendiz_id = $1 AND respondida = TRUE
-       ORDER BY fecha_respuesta ASC, id ASC`,
-      [Number(aprendizId)],
-    )
-    return res.rows
-  }
-  return estadoConexionBd.memoria.preguntas_respondidas.filter(
-    (p) => p.aprendiz_id === Number(aprendizId) && p.respondida === true,
-  )
-}
-
-export async function listarPreguntasDeSesion(sesionId) {
-  const idNum = Number(sesionId)
-  if (!idNum) return []
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      'SELECT * FROM preguntas_respondidas WHERE sesion_id = $1 ORDER BY id ASC',
-      [idNum],
-    )
-    return res.rows
-  }
-  return estadoConexionBd.memoria.preguntas_respondidas.filter(
-    (p) => Number(p.sesion_id) === idNum,
-  )
-}
-
+/**
+ * Marca una sesión de quiz como completada.
+ * @param {number|string} sesionId - ID de la sesión a cerrar.
+ * @returns {Promise<object|null>} Sesión actualizada o `null` si no existe.
+ */
 export async function marcarSesionCompletada(sesionId) {
   const idNum = Number(sesionId)
   if (!idNum) return null
@@ -257,18 +124,10 @@ export async function marcarSesionCompletada(sesionId) {
   return sesion || null
 }
 
-export async function listarTodasLasRespuestasRespondidas() {
-  if (estadoConexionBd.usandoPostgres) {
-    const res = await ejecutarConsulta(
-      'SELECT * FROM preguntas_respondidas WHERE respondida = TRUE ORDER BY id ASC',
-    )
-    return res.rows
-  }
-  return estadoConexionBd.memoria.preguntas_respondidas.filter(
-    (p) => p.respondida === true,
-  )
-}
-
+/**
+ * Lista todas las sesiones de quiz registradas ordenadas por ID ascendente.
+ * @returns {Promise<Array<object>>} Arreglo de sesiones de quiz.
+ */
 export async function listarTodasLasSesionesQuiz() {
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta('SELECT * FROM sesiones_quiz ORDER BY id ASC')
@@ -277,6 +136,7 @@ export async function listarTodasLasSesionesQuiz() {
   return [...estadoConexionBd.memoria.sesiones_quiz]
 }
 
+// [BLOQUE 2 - EXPORTACIÓN POR DEFECTO]:
 export default {
   SQL_CREAR_TABLAS_EVALUACION,
   crearSesionQuiz,
