@@ -29,6 +29,7 @@ COPY package.json ./
 RUN npm install
 
 COPY ./aplicacion ./aplicacion
+COPY ./publico ./publico
 
 # [BLOQUE 4 - EXPORTACIÓN / INTERFAZ DE RED]:
 # Aquí abrimos el puerto 8000 y arrancamos el servidor Node.js.
