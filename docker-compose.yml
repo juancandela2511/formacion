@@ -135,7 +135,8 @@ services:
     container_name: plataforma_frontend_vue
     restart: unless-stopped
     environment:
-      VITE_URL_API: http://localhost:${PUERTO_BACKEND:-8000}
+      VITE_URL_API: MISMO_ORIGEN
+      VITE_PROXY_BACKEND: http://backend:8000
     ports:
       - "${PUERTO_FRONTEND:-5173}:5173"
     depends_on:

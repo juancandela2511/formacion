@@ -18,6 +18,14 @@ import { defineConfig, type Plugin } from 'vite'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const RAIZ_REPOSITORIO = path.resolve(__dirname, '..')
 const PUERTO_SERVIDOR_VUE = 5173
+const EN_DOCKER = fs.existsSync('/.dockerenv')
+const URL_BACKEND_PROXY =
+  process.env.VITE_PROXY_BACKEND ||
+  (EN_DOCKER
+    ? 'http://backend:8000'
+    : process.env.VITE_URL_API && process.env.VITE_URL_API !== 'MISMO_ORIGEN'
+      ? process.env.VITE_URL_API
+      : 'http://localhost:8000')
 
 const rutaThreeLocal = path.resolve(__dirname, 'node_modules/three/build/three.module.js')
 const rutaThreeRaiz = path.resolve(RAIZ_REPOSITORIO, 'node_modules/three/build/three.module.js')
@@ -93,11 +101,23 @@ export default defineConfig({
     host: '0.0.0.0',
     port: PUERTO_SERVIDOR_VUE,
     allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/api': {
+        target: URL_BACKEND_PROXY,
+        changeOrigin: true,
+      },
+    },
     fs: { allow: [RAIZ_REPOSITORIO] },
   },
   preview: {
     host: '0.0.0.0',
     port: PUERTO_SERVIDOR_VUE,
     allowedHosts: ['.trycloudflare.com'],
+    proxy: {
+      '/api': {
+        target: URL_BACKEND_PROXY,
+        changeOrigin: true,
+      },
+    },
   },
 })

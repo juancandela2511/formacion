@@ -59,10 +59,19 @@ export function resolverUrlBaseApi(): string {
     typeof window !== 'undefined' && window.location.protocol
       ? window.location.protocol
       : 'http:'
+  const puertoNavegador =
+    typeof window !== 'undefined' ? window.location.port : ''
   const esHostRemoto =
     hostNavegador !== 'localhost' && hostNavegador !== '127.0.0.1'
+  const esIpLocal = /^(\d{1,3}\.){3}\d{1,3}$/.test(hostNavegador)
+  const esTunelODominioExterno =
+    protocoloNavegador === 'https:' ||
+    /\.trycloudflare\.com$/i.test(hostNavegador) ||
+    (esHostRemoto && !esIpLocal && !puertoNavegador)
 
   if (ENV_URL_API === 'MISMO_ORIGEN') return ''
+  if (esTunelODominioExterno) return ''
+
   if (ENV_URL_API) {
     if (
       esHostRemoto &&
