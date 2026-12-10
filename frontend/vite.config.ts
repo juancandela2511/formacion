@@ -92,6 +92,12 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: PUERTO_SERVIDOR_VUE,
+    allowedHosts: ['.trycloudflare.com'],
     fs: { allow: [RAIZ_REPOSITORIO] },
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: PUERTO_SERVIDOR_VUE,
+    allowedHosts: ['.trycloudflare.com'],
   },
 })
