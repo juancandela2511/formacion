@@ -23,16 +23,42 @@ import {
   listarTodasLasRespuestasRespondidas,
   obtenerPreguntaPorIdYAprendiz,
 } from './evaluaciones/preguntas_repositorio.js'
+import {
+  calcularHashContenidoMaterial,
+  guardarPreguntasEnBanco,
+  limpiarBancoPreguntasMaterial,
+  listarBancoPreguntasPorMaterial,
+} from './evaluaciones/banco_preguntas_repositorio.js'
+import {
+  crearQuizPublicado,
+  eliminarQuizPublicado,
+  habilitarOportunidadQuiz,
+  listarQuicesParaAprendiz,
+  listarQuicesPublicados,
+  obtenerQuizPublicadoPorId,
+  obtenerResultadosQuizPublicado,
+} from './evaluaciones/quices_publicados_repositorio.js'
 import { siguienteIdMemoria } from './usuarios/criptografia_clave.js'
 
 export {
   SQL_CREAR_TABLAS_EVALUACION,
+  calcularHashContenidoMaterial,
+  crearQuizPublicado,
+  eliminarQuizPublicado,
+  guardarPreguntasEnBanco,
   guardarRespuestaDePregunta,
+  habilitarOportunidadQuiz,
   insertarPreguntaQuiz,
+  limpiarBancoPreguntasMaterial,
+  listarBancoPreguntasPorMaterial,
   listarPreguntasDeSesion,
+  listarQuicesParaAprendiz,
+  listarQuicesPublicados,
   listarRespuestasDeAprendiz,
   listarTodasLasRespuestasRespondidas,
   obtenerPreguntaPorIdYAprendiz,
+  obtenerQuizPublicadoPorId,
+  obtenerResultadosQuizPublicado,
 }
 
 // [BLOQUE 1 - OPERACIONES SOBRE SESIONES DE QUIZ]:
@@ -50,16 +76,20 @@ export async function crearSesionQuiz(
   cantidadPreguntas,
   diaOrganigrama = 1,
   esEvaluacionFinal = false,
+  quizPublicadoId = null,
+  numeroIntento = 1,
 ) {
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
-      `INSERT INTO sesiones_quiz (aprendiz_id, cantidad_preguntas, dia_organigrama, es_evaluacion_final, alertas_camara, completado, puntaje_obtenido)
-       VALUES ($1, $2, $3, $4, 0, FALSE, 0) RETURNING *`,
+      `INSERT INTO sesiones_quiz (aprendiz_id, cantidad_preguntas, dia_organigrama, es_evaluacion_final, quiz_publicado_id, numero_intento, alertas_camara, completado, puntaje_obtenido)
+       VALUES ($1, $2, $3, $4, $5, $6, 0, FALSE, 0) RETURNING *`,
       [
         Number(aprendizId),
         Number(cantidadPreguntas),
         Number(diaOrganigrama || 1),
         Boolean(esEvaluacionFinal),
+        quizPublicadoId ? Number(quizPublicadoId) : null,
+        Math.max(1, Number(numeroIntento || 1)),
       ],
     )
     return res.rows[0]
@@ -70,6 +100,8 @@ export async function crearSesionQuiz(
     cantidad_preguntas: Number(cantidadPreguntas),
     dia_organigrama: Number(diaOrganigrama || 1),
     es_evaluacion_final: Boolean(esEvaluacionFinal),
+    quiz_publicado_id: quizPublicadoId ? Number(quizPublicadoId) : null,
+    numero_intento: Math.max(1, Number(numeroIntento || 1)),
     alertas_camara: 0,
     completado: false,
     puntaje_obtenido: 0,

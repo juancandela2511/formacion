@@ -209,4 +209,44 @@ export interface AnaliticaSeniorCompleta {
     detalle: string
   }>
   conclusiones_individuales: ConclusionIndividualSenior[]
+  metricas_por_quiz?: Array<{
+    clave: string
+    titulo: string
+    tema: string
+    buenas: number
+    malas: number
+    total: number
+    porcentaje: number
+    nota_sobre_5: number
+    calidad: string
+  }>
+  metricas_por_dia?: Array<{
+    fecha: string
+    buenas: number
+    malas: number
+    total: number
+    porcentaje: number
+    nota_sobre_5: number
+    calidad: string
+  }>
+  comparativa_aprendices?: Array<{
+    aprendiz_id: number
+    nombre_completo: string
+    identificador_acceso: string
+    buenas: number
+    malas: number
+    total: number
+    porcentaje: number
+    nota_sobre_5: number
+    calidad: string
+  }>
+  refuerzo_por_tema?: Array<{
+    tema: string
+    buenas: number
+    malas: number
+    total: number
+    tasa_fallo: number
+    porcentaje_acierto: number
+    prioridad: 'Reforzar Urgente' | 'Reforzar' | 'Dominado'
+  }>
 }

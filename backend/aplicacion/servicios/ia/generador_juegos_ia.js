@@ -12,11 +12,7 @@
 //   - Re-exportado por: `backend/aplicacion/servicios/servicio_juegos_video_ia.js`.
 // ==============================================================================
 
-import {
-  consultarOllamaJson,
-  esCoherenteConTema,
-  normalizarPreguntaCortaYEquilibrada,
-} from './normalizador_preguntas_ia.js'
+import { listarBancoPreguntasPorMaterial } from '../../modelos/evaluacion.js'
 import {
   CATALOGO_PLANTILLAS,
   capitalizar,
@@ -110,29 +106,35 @@ export async function generarJuegoClasicoIa({
 
   const temaTitulo = info.temaPrincipal
   const esJuegoPreguntas = ['juego_mario', 'juego_pacman', 'juego_culebrita', 'juego_tetris'].includes(tipo_juego)
-  const cantidadObj = Math.min(8, Math.max(4, info.paresConceptoDefinicion.length || Math.ceil(info.ideasCortas.length / 2)))
 
-  const promptIa = `Eres diseñador de juegos educativos. Crea contenido para «${plantilla.nombre}» estrictamente sobre la información suministrada (CERO invención).
-${info.tieneMaterial ? `INFORMACIÓN OFICIAL:\n${info.contextoMaterial}\n` : ''}SOLICITUD: ${info.promptLimpio}
-${construirEsquemaJuego(tipo_juego, cantidadObj)}`.trim()
-
-  let resultadoIa = null
-  try {
-    resultadoIa = await consultarOllamaJson(promptIa, 35000)
-  } catch {
-    resultadoIa = null
-  }
-
+  // Los recursos de IA (Ollama / API externa) se reservan exclusivamente para
+  // análisis de archivos, redacción de preguntas de evaluación y Chat de IA.
+  // Los juegos reutilizan preguntas ya analizadas del banco o el motor local instantáneo.
+  const resultadoIa = null
   const idBloque = `juego_${tipo_juego}_${Date.now()}`
 
   if (esJuegoPreguntas) {
-    let preguntas = Array.isArray(resultadoIa?.preguntas_juego)
-      ? resultadoIa.preguntas_juego
-          .map((p) => normalizarPreguntaCortaYEquilibrada(p, 3))
-          .filter((p) => p && esCoherenteConTema(`${p.pregunta} ${p.opciones[p.indice_correcto] || ''}`, info.palabrasClave, info.promptSinComando))
-          .slice(0, 8)
-      : []
-    if (preguntas.length === 0) preguntas = construirPreguntasRespaldoJuego(info, temaTitulo)
+    const preguntasBanco = []
+    for (const mat of Array.isArray(materiales_area) ? materiales_area.slice(0, 3) : []) {
+      if (!mat?.id) continue
+      const filas = await listarBancoPreguntasPorMaterial(mat.id)
+      for (const f of filas) {
+        if (!Array.isArray(f.opciones) || f.opciones.length < 3) continue
+        const correcta = f.opciones[f.indice_correcto] || f.opciones[0]
+        const distractores = f.opciones.filter((_, idx) => idx !== f.indice_correcto).slice(0, 2)
+        const opciones3 = [correcta, ...distractores]
+        preguntasBanco.push({
+          pregunta: f.enunciado_pregunta,
+          opciones: opciones3,
+          indice_correcto: 0,
+          explicacion: f.explicacion_refuerzo,
+        })
+      }
+    }
+    const preguntas =
+      preguntasBanco.length > 0
+        ? preguntasBanco.slice(0, 8)
+        : construirPreguntasRespaldoJuego(info, temaTitulo)
     const primera = preguntas[0]
     return {
       tema_sugerido: String(resultadoIa?.tema_sugerido || temaTitulo).trim(),

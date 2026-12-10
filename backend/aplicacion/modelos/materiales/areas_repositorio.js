@@ -29,20 +29,26 @@ export { eliminarMaterialEstudioPorId, insertarMaterialEstudio }
  * Lista todas las áreas de capacitación enriquecidas con sus solicitudes y materiales.
  * @returns {Promise<Array<object>>} Áreas con cupos consolidados, solicitudes y materiales.
  */
-export async function listarAreasConMateriales() {
+export async function listarAreasConMateriales({ incluirBase64 = true } = {}) {
+  const columnasMaterial = incluirBase64
+    ? '*'
+    : 'id, area_id, dia_organigrama, titulo_documento, tema_especifico, contenido_texto, tipo_recurso, nombre_archivo, fecha_carga, es_transversal, areas_aplicacion_json, subtema, palabras_clave, tipo_documento_objetivo, temas_vinculados_json'
+
   const [areasRaw, matRaw, solRaw] = estadoConexionBd.usandoPostgres
     ? [
         (await ejecutarConsulta('SELECT * FROM areas_capacitacion ORDER BY id ASC')).rows,
         (
           await ejecutarConsulta(
-            'SELECT * FROM materiales_estudio ORDER BY dia_organigrama ASC, id ASC',
+            `SELECT ${columnasMaterial} FROM materiales_estudio ORDER BY dia_organigrama ASC, id ASC`,
           )
         ).rows,
         (await ejecutarConsulta('SELECT * FROM solicitudes_personal ORDER BY id DESC')).rows,
       ]
     : [
         estadoConexionBd.memoria.areas_capacitacion,
-        estadoConexionBd.memoria.materiales_estudio,
+        incluirBase64
+          ? estadoConexionBd.memoria.materiales_estudio
+          : estadoConexionBd.memoria.materiales_estudio.map((m) => ({ ...m, archivo_base64: '' })),
         [...estadoConexionBd.memoria.solicitudes_personal].sort((a, b) => b.id - a.id),
       ]
 

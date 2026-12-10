@@ -31,6 +31,7 @@ const { solicitarInstalacionAppPc } = usarInstaladorAppPc()
 const mostrarModalLogin = ref(false)
 const identificadorAcceso = ref('')
 const claveAcceso = ref('')
+const mostrarClaveLogin = ref(false)
 const cargando = ref(false)
 const mensajeError = ref('')
 
@@ -38,6 +39,7 @@ const mostrarModalRegistro = ref(false)
 const cedulaNuevoAprendiz = ref('')
 const nombreNuevoAprendiz = ref('')
 const claveNuevoAprendiz = ref('')
+const mostrarClaveRegistro = ref(false)
 const cargandoRegistro = ref(false)
 const mensajeErrorRegistro = ref('')
 
@@ -150,7 +152,23 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
         </div>
         <div>
           <label class="mb-1 block text-xs font-bold text-slate-600">Contraseña</label>
-          <input v-model="claveAcceso" type="password" required class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#282D8C] focus:outline-none" />
+          <div class="relative">
+            <input
+              v-model="claveAcceso"
+              :type="mostrarClaveLogin ? 'text' : 'password'"
+              required
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm focus:border-[#282D8C] focus:outline-none"
+            />
+            <button
+              type="button"
+              @click="mostrarClaveLogin = !mostrarClaveLogin"
+              :title="mostrarClaveLogin ? 'Ocultar contraseña' : 'Ver contraseña'"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#282D8C]"
+            >
+              <svg v-if="!mostrarClaveLogin" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
         </div>
         <p v-if="mensajeError" class="rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700">{{ mensajeError }}</p>
         <button type="submit" :disabled="cargando" class="w-full rounded-full bg-[#282D8C] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#1e2270] disabled:opacity-50">
@@ -180,7 +198,24 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
         </div>
         <div>
           <label class="mb-1 block text-xs font-bold text-slate-600">Contraseña</label>
-          <input v-model="claveNuevoAprendiz" type="password" required placeholder="Crea tu contraseña" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[#282D8C] focus:outline-none" />
+          <div class="relative">
+            <input
+              v-model="claveNuevoAprendiz"
+              :type="mostrarClaveRegistro ? 'text' : 'password'"
+              required
+              placeholder="Crea tu contraseña"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 pr-11 text-sm focus:border-[#282D8C] focus:outline-none"
+            />
+            <button
+              type="button"
+              @click="mostrarClaveRegistro = !mostrarClaveRegistro"
+              :title="mostrarClaveRegistro ? 'Ocultar contraseña' : 'Ver contraseña'"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-[#282D8C]"
+            >
+              <svg v-if="!mostrarClaveRegistro" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
         </div>
         <p v-if="mensajeErrorRegistro" class="rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700">{{ mensajeErrorRegistro }}</p>
         <button type="submit" :disabled="cargandoRegistro" class="w-full rounded-full bg-[#282D8C] py-3 text-sm font-bold text-white shadow-md transition hover:bg-[#1e2270] disabled:opacity-50">

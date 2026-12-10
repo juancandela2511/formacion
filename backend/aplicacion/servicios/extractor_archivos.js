@@ -20,6 +20,7 @@ import {
   extraerTextoDocx,
   extraerTextoPptx,
   extraerTextoXlsx,
+  limpiarYOrganizarTextoExtraido,
 } from './extractores/extractor_office_zip.js'
 import { transcribirImagenConOllamaVision } from './extractores/vision_ocr_ollama.js'
 
@@ -43,7 +44,10 @@ export async function extraerTextoCompletoArchivo({
   const buffer = Buffer.from(soloBase64, 'base64')
 
   if (nombreLower.endsWith('.pdf') || mimeLower.includes('pdf')) {
-    const texto = extraerTextoDePdfBuffer(buffer).slice(0, MAX_CARACTERES_TRANSCRIPCION)
+    const texto = limpiarYOrganizarTextoExtraido(extraerTextoDePdfBuffer(buffer)).slice(
+      0,
+      MAX_CARACTERES_TRANSCRIPCION,
+    )
     return {
       texto,
       tipo_detectado: 'pdf',
@@ -82,7 +86,10 @@ export async function extraerTextoCompletoArchivo({
   }
 
   if (mimeLower.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(nombreLower)) {
-    const { texto, modelo_usado } = await transcribirImagenConOllamaVision(soloBase64)
+    const { texto, modelo_usado } = await transcribirImagenConOllamaVision(
+      soloBase64,
+      tipo_mime || 'image/jpeg',
+    )
     return {
       texto: texto.slice(0, MAX_CARACTERES_TRANSCRIPCION),
       tipo_detectado: 'imagen',

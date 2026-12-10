@@ -17,6 +17,7 @@ import { PLAN_FORMACION_12_DIAS } from '../configuracion/plan_formacion.js'
 import {
   listarAreasConMateriales,
   listarObservacionesPorAprendiz,
+  obtenerConfiguracionEvaluaciones,
 } from '../modelos/area_material.js'
 import {
   listarRespuestasDeAprendiz,
@@ -156,10 +157,16 @@ export async function construirReporteMetricasAprendiz(aprendiz, opciones = {}) 
     evaluacionEliminatoria.nota_global_ponderada = porcentajeEvalFinal
   }
 
-  const aprobadoOficial =
-    (evalFinalPresentada && porcentajeEvalFinal >= 85) ||
-    evaluacionEliminatoria.certificado_aprobado ||
-    (totalRespondidas > 0 && puntajeFaltante === 0)
+  const cfgEval = await obtenerConfiguracionEvaluaciones().catch(() => ({
+    puntaje_minimo_aprobacion_final: 85,
+  }))
+  const puntajeMinimoFinal = Math.min(
+    100,
+    Math.max(1, Number(cfgEval?.puntaje_minimo_aprobacion_final || 85)),
+  )
+
+  // Aprobación oficial basada NETAMENTE en la Prueba Final (base 100 puntos repartidos entre las preguntas)
+  const aprobadoOficial = evalFinalPresentada && porcentajeEvalFinal >= puntajeMinimoFinal
 
   return {
     aprendiz_id: Number(aprendiz.id),

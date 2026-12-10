@@ -12,8 +12,19 @@
 // ==============================================================================
 
 // [BLOQUE 1 - IMPORTACIÓN Y RE-EXPORTACIÓN]:
-import { generarPreguntaConOllama } from './ia/generador_quiz_ia.js'
+import {
+  generarLotePreguntasConIa,
+  generarPreguntaConOllama,
+} from './ia/generador_quiz_ia.js'
 import { conversarConTutorIaOllama } from './ia/tutor_chat_directo.js'
 
-export { conversarConTutorIaOllama, generarPreguntaConOllama }
-export default { generarPreguntaConOllama, conversarConTutorIaOllama }
+export {
+  conversarConTutorIaOllama,
+  generarLotePreguntasConIa,
+  generarPreguntaConOllama,
+}
+export default {
+  generarLotePreguntasConIa,
+  generarPreguntaConOllama,
+  conversarConTutorIaOllama,
+}

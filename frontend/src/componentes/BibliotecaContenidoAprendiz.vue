@@ -16,9 +16,12 @@ import type { AreaCapacitacion, ModuloContenidoBloques } from '../tipos/modelos'
 import CreadorContenidoIa from './CreadorContenidoIa.vue'
 import BarraSuperiorBiblioteca from './biblioteca/BarraSuperiorBiblioteca.vue'
 import ConstructorBloquesFormador from './biblioteca/ConstructorBloquesFormador.vue'
+import GestorContenidoPorTemas from './biblioteca/GestorContenidoPorTemas.vue'
 import SeccionContenidoEstructurado from './biblioteca/SeccionContenidoEstructurado.vue'
 import SeccionDocumentosEstudio from './biblioteca/SeccionDocumentosEstudio.vue'
 import SeccionEvaluaciones from './biblioteca/SeccionEvaluaciones.vue'
+import GestorQuicesPublicadosFormador from './quices/GestorQuicesPublicadosFormador.vue'
+import SimuladorQuicesEvaluaciones from './quices/SimuladorQuicesEvaluaciones.vue'
 import SeccionJuegosInteractivos from './biblioteca/SeccionJuegosInteractivos.vue'
 import SeccionPublicacionesVideo from './biblioteca/SeccionPublicacionesVideo.vue'
 import type { SeccionBiblioteca } from './biblioteca/tiposBiblioteca'
@@ -140,55 +143,88 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <BarraSuperiorBiblioteca
-        v-model:seccion-activa="seccionActiva"
-        v-model:area-filtro="datos.areaFiltro.value"
-        v-model:busqueda-tema="datos.busquedaTema.value"
-        v-model:dia-filtro="datos.diaFiltro.value"
-        v-model:mostrar-constructor-bloques="mostrarConstructorBloques"
-        :ocultar-pestanas-internas="ocultarPestanasInternas"
-        :es-formador="esFormador"
-        :areas-fuente="datos.areasFuente.value"
-        :total-documentos="datos.modulosSoloDocumentos.value.length"
-        :total-videos-filtrados="datos.publicacionesVideoFiltradas.value.length"
-        :total-videos-publicados="datos.publicacionesVideo.value.length"
-        :total-juegos="datos.modulosSoloJuegos.value.length"
-        :conteo-por-dia="datos.conteoPorDia"
-      />
+      <!-- BARRA LIMPIA POR TEMAS (SOLO 2 PESTAÑAS: CONTENIDO + EVALUACIONES) -->
+      <div
+        v-if="!ocultarPestanasInternas"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-[2rem] border border-slate-200/90 bg-white px-5 py-3.5 shadow-sm"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            @click="seccionActiva = 'documentos_estudio'; moduloActivo = null; moduloEnLectura = null"
+            class="rounded-full px-5 py-2 text-xs font-black transition"
+            :class="
+              seccionActiva !== 'evaluaciones'
+                ? 'bg-[#26287A] text-white shadow-sm'
+                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+            "
+          >
+            {{ esFormador ? 'Crear y Contenido Publicado' : 'Contenido por Temas' }}
+          </button>
+
+          <button
+            type="button"
+            @click="seccionActiva = 'evaluaciones'"
+            class="rounded-full px-5 py-2 text-xs font-black transition"
+            :class="
+              seccionActiva === 'evaluaciones'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+            "
+          >
+            Evaluaciones y Prueba de Quices
+          </button>
+        </div>
+
+        <button
+          v-if="moduloActivo || moduloEnLectura"
+          type="button"
+          @click="moduloActivo = null; moduloEnLectura = null; seccionActiva = 'documentos_estudio'"
+          class="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-1.5 text-xs font-black text-[#26287A] hover:bg-indigo-100"
+        >
+          ← Volver al Contenido por Temas
+        </button>
+      </div>
 
       <p v-if="datos.mensajeExito.value" class="rounded-full border border-emerald-300 bg-emerald-50 px-6 py-3 text-xs font-extrabold text-emerald-900 shadow-sm">{{ datos.mensajeExito.value }}</p>
       <p v-if="datos.mensajeError.value" class="rounded-full border border-rose-300 bg-rose-50 px-6 py-3 text-xs font-extrabold text-rose-900 shadow-sm">{{ datos.mensajeError.value }}</p>
 
-      <ConstructorBloquesFormador
-        v-if="esFormador && mostrarConstructorBloques"
-        :areas-fuente="datos.areasFuente.value"
-        :nombre-creador="nombreCreador"
-        @publicado="manejarModuloPublicado"
-        @mensaje-exito="datos.mensajeExito.value = $event"
-        @mensaje-error="datos.mensajeError.value = $event"
-      />
+      <!-- EVALUACIONES + QUICES PUBLICADOS + PRUEBA DE CALIDAD -->
+      <div v-if="seccionActiva === 'evaluaciones'" class="space-y-6">
+        <GestorQuicesPublicadosFormador
+          v-if="esFormador"
+          :todos-materiales-tarjetas="datos.todosMaterialesTarjetas.value"
+          :nombre-creador="nombreCreador"
+        />
+        <SeccionEvaluaciones
+          v-else
+          :es-formador="esFormador"
+          :config-evaluaciones="datos.configEvaluaciones.value"
+          :guardando-config-eval="datos.guardandoConfigEval.value"
+          :todos-materiales-tarjetas="datos.todosMaterialesTarjetas.value"
+          @alternar-dia="datos.alternarDiaEvaluacionHabilitado"
+          @guardar-config="datos.guardarConfiguracionEvaluacionesFormador"
+          @ir-a-quices-diarios="emitir('irAQuicesDiarios')"
+          @ir-a-evaluacion-final="emitir('irAEvaluacionFinal')"
+        />
+        <SimuladorQuicesEvaluaciones
+          v-if="esFormador"
+          :preguntas-por-quiz-diario="datos.configEvaluaciones.value.preguntas_por_quiz_diario"
+        />
+      </div>
 
-      <SeccionDocumentosEstudio
-        v-if="seccionActiva === 'documentos_estudio'"
-        :modulos-documentos="datos.modulosSoloDocumentos.value"
-        :modulo-en-lectura="moduloEnLectura"
-        :es-formador="esFormador"
-        @abrir-documento="abrirVisorDocumento"
-        @cerrar-documento="moduloEnLectura = null"
-        @eliminar-modulo="manejarEliminarModulo"
-      />
-
+      <!-- VISOR DE JUEGO LOCAL -->
       <SeccionJuegosInteractivos
-        v-else-if="seccionActiva === 'juegos_interactivos'"
+        v-else-if="moduloActivo && seccionActiva === 'juegos_interactivos'"
         v-model:filtro-tipo-actividad="datos.filtroTipoActividad.value"
         :es-formador="esFormador"
-        :juegos-filtrados="datos.juegosFiltradosPorActividad.value"
+        :juegos-filtrados="[moduloActivo]"
         :modulo-activo="moduloActivo"
         :estado-juegos-ordenar="juegos.estadoJuegosOrdenar"
         :estado-juegos-emparejar="juegos.estadoJuegosEmparejar"
         :estado-juegos-reto="juegos.estadoJuegosReto"
         :estado-juegos-cartas="juegos.estadoJuegosCartas"
-        @abrir-crear-contenido="seccionActiva = 'crear_contenido'"
+        @abrir-crear-contenido="seccionActiva = 'documentos_estudio'; moduloActivo = null"
         @abrir-modulo="abrirModuloParaJugar"
         @eliminar-modulo="manejarEliminarModulo"
         @mover-paso="juegos.moverPasoJuego"
@@ -200,42 +236,34 @@ onMounted(() => {
         @reiniciar-cartas="juegos.inicializarJuegoCartas"
       />
 
-      <SeccionPublicacionesVideo
-        v-else-if="seccionActiva === 'publicaciones_video'"
-        :publicaciones="datos.publicacionesVideoFiltradas.value"
+      <!-- VISOR DE DOCUMENTO LOCAL -->
+      <SeccionDocumentosEstudio
+        v-else-if="moduloEnLectura"
+        :modulos-documentos="[moduloEnLectura]"
+        :modulo-en-lectura="moduloEnLectura"
         :es-formador="esFormador"
-        @abrir-crear-contenido="seccionActiva = 'crear_contenido'"
-        @eliminar-publicacion="datos.eliminarPublicacionVideo"
+        @abrir-documento="abrirVisorDocumento"
+        @cerrar-documento="moduloEnLectura = null"
+        @eliminar-modulo="manejarEliminarModulo"
       />
 
-      <SeccionEvaluaciones
-        v-else-if="seccionActiva === 'evaluaciones'"
+      <!-- CREAR CONTENIDO + CONTENIDO PUBLICADO DIVIDIDO POR TEMAS -->
+      <GestorContenidoPorTemas
+        v-else
         :es-formador="esFormador"
-        :config-evaluaciones="datos.configEvaluaciones.value"
-        :guardando-config-eval="datos.guardandoConfigEval.value"
-        :todos-materiales-tarjetas="datos.todosMaterialesTarjetas.value"
-        @alternar-dia="datos.alternarDiaEvaluacionHabilitado"
-        @guardar-config="datos.guardarConfiguracionEvaluacionesFormador"
-        @ir-a-quices-diarios="emitir('irAQuicesDiarios')"
-        @ir-a-evaluacion-final="emitir('irAEvaluacionFinal')"
-      />
-
-      <SeccionContenidoEstructurado
-        v-else-if="seccionActiva === 'muro_publicaciones'"
-        :total-documentos="datos.modulosSoloDocumentos.value.length"
-        :total-videos="datos.publicacionesVideoFiltradas.value.length"
-        :total-juegos="datos.modulosSoloJuegos.value.length"
-        :grupos-por-dia="datos.contenidoEstructuradoPorDia.value"
-        @abrir-documento="abrirDocumentoDesdeEstructurado"
-        @abrir-videos="seccionActiva = 'publicaciones_video'"
-        @abrir-juego="abrirJuegoDesdeEstructurado"
-      />
-
-      <CreadorContenidoIa
-        v-else-if="seccionActiva === 'crear_contenido' && esFormador"
-        :areas="datos.areasFuente.value"
-        @video-publicado="manejarContenidoIaPublicado('publicaciones_video')"
-        @juego-publicado="manejarContenidoIaPublicado('juegos_interactivos')"
+        :nombre-creador="nombreCreador"
+        :modulos="datos.todosLosModulosUnificados.value"
+        :videos="datos.publicacionesVideo.value"
+        @actualizado="datos.cargarDatosBloques(); emitir('actualizado')"
+        @abrir-modulo="(m) => {
+          const esJuego = (m.bloques || []).some((b) => String(b.tipo || '').startsWith('juego_'))
+          if (esJuego) { abrirModuloParaJugar(m); seccionActiva = 'juegos_interactivos' }
+          else { abrirVisorDocumento(m) }
+        }"
+        @eliminar-modulo="manejarEliminarModulo"
+        @eliminar-video="datos.eliminarPublicacionVideo"
+        @notificar-exito="(msg) => { datos.mensajeError.value = ''; datos.mensajeExito.value = msg }"
+        @notificar-error="(msg) => { datos.mensajeExito.value = ''; datos.mensajeError.value = msg }"
       />
     </template>
   </section>

@@ -38,7 +38,18 @@ const {
 const menuAbierto = ref<boolean>(true)
 const iconosIzquierda = computed(() => obtenerMenuIzquierdoPorRol(rolActivo.value, quizEnCurso.value))
 const iconosDerecha = computed(() => obtenerMenuDerechoPorRol(rolActivo.value, quizEnCurso.value))
-const datosInsignia = computed(() => MAPA_ETIQUETAS_ROL[rolActivo.value || 'aprendiz'] || MAPA_ETIQUETAS_ROL.aprendiz)
+const esMasterEnFormacion = computed(
+  () => String(usuarioActual.value?.identificador_acceso || '').replace(/\D/g, '') === '1007474051',
+)
+const datosInsignia = computed(() => {
+  if (esMasterEnFormacion.value) {
+    return {
+      titulo: '👑 EL MASTER EN FORMACIÓN',
+      color: 'bg-gradient-to-r from-amber-200 via-yellow-100 to-amber-200 text-amber-950 border-amber-400 shadow-sm font-black',
+    }
+  }
+  return MAPA_ETIQUETAS_ROL[rolActivo.value || 'aprendiz'] || MAPA_ETIQUETAS_ROL.aprendiz
+})
 const nombrePersonaLimpio = computed(() =>
   (usuarioActual.value?.nombre_completo || 'Usuario').replace(/\s*\([^)]*\)\s*$/, '').trim(),
 )
@@ -107,6 +118,7 @@ function seleccionarSeccion(id: SeccionMenuFormador, deshabilitado?: boolean): v
               <svg v-if="item.id === 'quices_evaluaciones' || item.id === 'panel_operativo'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="4" y="3" width="16" height="18" rx="2" /><path d="m9 12 2 2 4-4" /></svg>
               <svg v-else-if="item.id === 'metricas_general'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
               <svg v-else-if="item.id === 'chat_ia'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M8 9h8M8 13h5" /></svg>
+              <svg v-else-if="item.id === 'configuracion_ia'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
             </button>
           </div>
         </div>
@@ -115,6 +127,12 @@ function seleccionarSeccion(id: SeccionMenuFormador, deshabilitado?: boolean): v
       <div v-if="usuarioActual" class="ml-auto flex shrink-0 items-center gap-3.5">
         <span title="Versión del software" class="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-600">1.3</span>
         <span class="rounded-full border px-3 py-1 text-xs font-semibold tracking-wide" :class="datosInsignia.color">{{ datosInsignia.titulo }}</span>
+        <span
+          v-if="esMasterEnFormacion"
+          class="rounded-full border border-emerald-300 bg-emerald-100 px-3 py-1 text-xs font-black tracking-wide text-emerald-800"
+        >
+          FORMADOR
+        </span>
 
         <!-- Campana entre tipo de rol y nombre de usuario para todos los roles excepto Formador -->
         <CampanaNotificacionesBarra v-if="rolActivo !== 'formador'" />

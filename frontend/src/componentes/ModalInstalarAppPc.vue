@@ -117,6 +117,21 @@ async function copiarArchivoEnlace(): Promise<void> {
             <span>Descargar App de Notificaciones (v1.0)</span>
           </a>
         </div>
+
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-[11px] leading-relaxed text-amber-950">
+          <p class="font-black">¿El Control Inteligente de Aplicaciones de Windows 11 bloqueó el .exe?</p>
+          <p class="mt-0.5">
+            En equipos con Smart App Control activo solo se permiten ejecutables con firma digital corporativa (Authenticode). Como alternativa oficial inmediata en esos PCs, puedes abrir las notificaciones en Chrome/Edge:
+          </p>
+          <a
+            href="/?modo=app_pc"
+            target="_blank"
+            rel="noopener"
+            class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-700 px-3.5 py-1.5 text-[11px] font-black text-white hover:bg-amber-800"
+          >
+            Abrir Notificaciones Web (Chrome / Edge)
+          </a>
+        </div>
       </div>
     </div>
   </div>

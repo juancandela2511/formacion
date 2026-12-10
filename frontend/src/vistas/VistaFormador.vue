@@ -13,6 +13,7 @@ MAPA DEL ARCHIVO: frontend/src/vistas/VistaFormador.vue
 <script setup lang="ts">
 // [BLOQUE 1 - IMPORTACIONES]:
 import BibliotecaContenidoAprendiz from '../componentes/BibliotecaContenidoAprendiz.vue'
+import ConfiguracionMotorIa from '../componentes/ConfiguracionMotorIa.vue'
 import GestorUsuariosPermisos from '../componentes/GestorUsuariosPermisos.vue'
 import ModuloChatTutorIa from '../componentes/ModuloChatTutorIa.vue'
 import ModuloQuicesFormador from '../componentes/ModuloQuicesFormador.vue'
@@ -96,6 +97,12 @@ const {
 
     <ModuloChatTutorIa v-else-if="seccionFormadorActiva === 'chat_ia'" />
 
+    <ConfiguracionMotorIa
+      v-else-if="seccionFormadorActiva === 'configuracion_ia'"
+      @notificar-exito="mostrarExito"
+      @notificar-error="mostrarError"
+    />
+
     <PanelOperativoFormador
       v-else-if="seccionFormadorActiva === 'panel_operativo'"
       :areas="areasDemanda"
@@ -135,6 +142,7 @@ const {
         :permitir-cerrar="true"
         :cerrando="cerrandoCiclo"
         @cerrar-ciclo="ejecutarCierre"
+        @informe-eliminado="cargarTodoFormador"
       />
     </div>
 

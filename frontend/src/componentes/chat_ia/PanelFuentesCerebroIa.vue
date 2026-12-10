@@ -71,39 +71,7 @@ const emitir = defineEmits<{
         <h3 class="text-base font-black text-slate-900">Fuentes que Alimentan a la IA</h3>
       </div>
 
-      <div class="mt-5 space-y-3">
-        <div>
-          <label class="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-            Filtrar por Área Operativa
-          </label>
-          <select
-            :value="areaFiltro"
-            @change="emitir('actualizarArea', ($event.target as HTMLSelectElement).value)"
-            class="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800"
-          >
-            <option value="">Todas las áreas ({{ areas.length }})</option>
-            <option v-for="a in areas" :key="a.id" :value="a.nombre_area">
-              {{ a.nombre_area }} ({{ a.materiales?.length || 0 }} docs)
-            </option>
-          </select>
-        </div>
-
-        <div>
-          <label class="mb-1 block text-[11px] font-extrabold uppercase tracking-wider text-slate-600">
-            Filtrar por Día del Plan (12 Días)
-          </label>
-          <select
-            :value="diaFiltro"
-            @change="emitir('actualizarDia', Number(($event.target as HTMLSelectElement).value))"
-            class="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-800"
-          >
-            <option :value="0">Todos los días (Día 1 al 12)</option>
-            <option v-for="d in 12" :key="d" :value="d">Solo Día {{ d }}</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="mt-5 max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
+      <div class="mt-4 max-h-[520px] space-y-2.5 overflow-y-auto pr-1">
         <div
           v-if="materiales.length === 0"
           class="rounded-[1.75rem] border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500"
@@ -119,7 +87,7 @@ const emitir = defineEmits<{
         >
           <div class="flex items-center justify-between gap-1.5">
             <span class="rounded-full bg-[#26287A] px-3 py-0.5 text-[10px] font-extrabold text-white">
-              {{ doc.nombre_area }} · {{ doc.dia_organigrama > 0 ? `Día ${doc.dia_organigrama}` : 'General' }}
+              {{ doc.tema_especifico || 'Tema General' }}
             </span>
             <span
               class="rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase"

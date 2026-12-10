@@ -72,6 +72,9 @@ export function validarPeticionCargarMaterial(cuerpo = {}) {
   const areasAplicacion = Array.isArray(cuerpo.areas_aplicacion)
     ? cuerpo.areas_aplicacion.map((a) => String(a).trim()).filter(Boolean)
     : []
+  const temasVinculados = Array.isArray(cuerpo.temas_vinculados)
+    ? Array.from(new Set(cuerpo.temas_vinculados.map((t) => String(t).trim()).filter(Boolean)))
+    : []
   const subtema = String(cuerpo.subtema || '').trim()
   const palabrasClave = Array.isArray(cuerpo.palabras_clave)
     ? cuerpo.palabras_clave.map((p) => String(p).trim()).filter(Boolean)
@@ -98,6 +101,7 @@ export function validarPeticionCargarMaterial(cuerpo = {}) {
     archivo_base64: archivoBase64,
     es_transversal: esTransversal,
     areas_aplicacion: areasAplicacion,
+    temas_vinculados: temasVinculados,
     subtema: subtema,
     palabras_clave: palabrasClave,
     tipo_documento_objetivo: tipoDocumentoObjetivo,
@@ -116,6 +120,12 @@ export function validarPeticionGenerarQuiz(cuerpo = {}) {
     cuerpo.material_id !== undefined && cuerpo.material_id !== null && Number(cuerpo.material_id) > 0
       ? Number(cuerpo.material_id)
       : null
+  const quizPublicadoId =
+    cuerpo.quiz_publicado_id !== undefined &&
+    cuerpo.quiz_publicado_id !== null &&
+    Number(cuerpo.quiz_publicado_id) > 0
+      ? Number(cuerpo.quiz_publicado_id)
+      : null
 
   if (!aprendizId || cantidad < MINIMO_PREGUNTAS || cantidad > MAXIMO_PREGUNTAS) {
     throw new Error('Cantidad de preguntas o identificador de practicante inválido.')
@@ -126,6 +136,7 @@ export function validarPeticionGenerarQuiz(cuerpo = {}) {
     dia_organigrama: diaOrganigrama,
     es_evaluacion_final: esEvaluacionFinal,
     material_id: materialId,
+    quiz_publicado_id: quizPublicadoId,
   }
 }
 

@@ -17,11 +17,19 @@ import type {
   AlertaColectivaFormador,
   AnaliticaSeniorCompleta,
   ConfiguracionEvaluaciones,
+  ConfiguracionMotorIa,
+  DatosActualizarConfiguracionIa,
   DiagnosticoCompletoSistema,
   InformeCierreEspana,
+  ItemPlanAccionFormacion,
   ObservacionDiariaFormador,
+  PlanAccionFormacion,
   PreguntaQuiz,
+  QuizDisponibleAprendiz,
+  QuizPublicado,
   ReporteMetricasAprendiz,
+  ReporteResultadosQuizPublicado,
+  ResultadoPruebaConexionIa,
   ResumenGlobalSupervisor,
 } from '../../tipos/modelos'
 import { peticionHttp } from './http_base'
@@ -57,6 +65,123 @@ export const apiEvaluacionesMetricas = {
         method: 'PUT',
         body: JSON.stringify(datos),
       },
+    )
+  },
+
+  obtenerConfiguracionIa() {
+    return peticionHttp<ConfiguracionMotorIa>('/api/coordinador/configuracion-ia')
+  },
+
+  actualizarConfiguracionIa(datos: DatosActualizarConfiguracionIa) {
+    return peticionHttp<ConfiguracionMotorIa>('/api/coordinador/configuracion-ia', {
+      method: 'PUT',
+      body: JSON.stringify(datos),
+    })
+  },
+
+  probarConexionIa(datos?: DatosActualizarConfiguracionIa) {
+    return peticionHttp<ResultadoPruebaConexionIa>(
+      '/api/coordinador/configuracion-ia/probar',
+      {
+        method: 'POST',
+        body: JSON.stringify(datos || {}),
+      },
+      30000,
+    )
+  },
+
+  listarTemasIa() {
+    return peticionHttp<Array<{ id: number; nombre: string; descripcion: string }>>(
+      '/api/coordinador/temas',
+    )
+  },
+
+  crearTemaIa(nombre: string, descripcion = '') {
+    return peticionHttp<{ id: number; nombre: string; descripcion: string }>(
+      '/api/coordinador/temas',
+      {
+        method: 'POST',
+        body: JSON.stringify({ nombre, descripcion }),
+      },
+    )
+  },
+
+  eliminarTemaIa(id: number) {
+    return peticionHttp<{ eliminada: boolean; id: number }>(
+      `/api/coordinador/temas/${id}`,
+      { method: 'DELETE' },
+    )
+  },
+
+  obtenerPlanAccionFormacion() {
+    return peticionHttp<PlanAccionFormacion>('/api/coordinador/plan-accion')
+  },
+
+  guardarPlanAccionFormacion(datos: {
+    horas_por_dia: number
+    items: ItemPlanAccionFormacion[]
+  }) {
+    return peticionHttp<PlanAccionFormacion>('/api/coordinador/plan-accion', {
+      method: 'PUT',
+      body: JSON.stringify(datos),
+    })
+  },
+
+  restaurarPlanAccionFormacion() {
+    return peticionHttp<PlanAccionFormacion>('/api/coordinador/plan-accion/restaurar', {
+      method: 'POST',
+    })
+  },
+
+  listarQuicesPublicados() {
+    return peticionHttp<QuizPublicado[]>('/api/coordinador/quices-publicados')
+  },
+
+  crearQuizPublicado(datos: {
+    titulo: string
+    tema?: string
+    material_id?: number | null
+    cantidad_preguntas: number
+    min_aciertos_intento_1: number
+    min_aciertos_intento_2: number
+    min_aciertos_intento_3: number
+    es_evaluacion_final?: boolean
+    creado_por?: string
+  }) {
+    return peticionHttp<QuizPublicado>('/api/coordinador/quices-publicados', {
+      method: 'POST',
+      body: JSON.stringify(datos),
+    })
+  },
+
+  eliminarQuizPublicado(id: number) {
+    return peticionHttp<{ eliminado: boolean; id: number }>(
+      `/api/coordinador/quices-publicados/${id}`,
+      { method: 'DELETE' },
+    )
+  },
+
+  obtenerResultadosQuizPublicado(quizId: number) {
+    return peticionHttp<ReporteResultadosQuizPublicado>(
+      `/api/coordinador/quices-publicados/${quizId}/resultados`,
+    )
+  },
+
+  habilitarOportunidadQuiz(quizId: number, aprendiz_id: number) {
+    return peticionHttp<{
+      quiz_publicado_id: number
+      aprendiz_id: number
+      intentos_autorizados: number
+      minimo_requerido: number
+    }>(`/api/coordinador/quices-publicados/${quizId}/habilitar-oportunidad`, {
+      method: 'POST',
+      body: JSON.stringify({ aprendiz_id }),
+    })
+  },
+
+  listarQuicesDisponiblesAprendiz(aprendizId: number) {
+    return peticionHttp<QuizDisponibleAprendiz[]>(
+      `/api/aprendiz/quices-disponibles/${aprendizId}`,
     )
   },
 
@@ -99,6 +224,13 @@ export const apiEvaluacionesMetricas = {
     return peticionHttp<InformeCierreEspana[]>('/api/coordinador/informes-espana')
   },
 
+  eliminarInformeEspana(id: number) {
+    return peticionHttp<{ eliminado: boolean; id: number }>(
+      `/api/coordinador/informes-espana/${id}`,
+      { method: 'DELETE' },
+    )
+  },
+
   generarQuizAdaptativo(
     aprendiz_id: number,
     cantidad_preguntas: number,
@@ -106,6 +238,7 @@ export const apiEvaluacionesMetricas = {
       dia_organigrama?: number
       es_evaluacion_final?: boolean
       material_id?: number | null
+      quiz_publicado_id?: number | null
     },
   ) {
     return peticionHttp<PreguntaQuiz[]>(
@@ -118,6 +251,7 @@ export const apiEvaluacionesMetricas = {
           dia_organigrama: opciones?.dia_organigrama,
           es_evaluacion_final: Boolean(opciones?.es_evaluacion_final),
           material_id: opciones?.material_id || null,
+          quiz_publicado_id: opciones?.quiz_publicado_id || null,
         }),
       },
       120000,

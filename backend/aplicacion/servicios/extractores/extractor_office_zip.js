@@ -13,7 +13,7 @@
 // [BLOQUE 1 - IMPORTACIONES Y CONSTANTES]:
 import zlib from 'node:zlib'
 
-export const MAX_CARACTERES_TRANSCRIPCION = 80000
+export const MAX_CARACTERES_TRANSCRIPCION = 500000
 
 // [BLOQUE 2 - DECODIFICACIÓN XML Y LECTOR ZIP NATIVO (EOCD)]:
 export function decodificarEntidadesXml(texto = '') {
@@ -91,39 +91,299 @@ function ordenarPorNumeroArchivo(a, b) {
   return numA - numB || a.localeCompare(b)
 }
 
+function construirMapaFormatosNumeracion(xmlNumbering = '') {
+  const abstractFormats = new Map()
+  for (const mAbs of xmlNumbering.matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) {
+    const absId = mAbs[1]
+    const niveles = new Map()
+    for (const mLvl of mAbs[2].matchAll(/<w:lvl\b[^>]*w:ilvl="(\d+)"[^>]*>([\s\S]*?)<\/w:lvl>/g)) {
+      const ilvl = Number(mLvl[1])
+      const fmt = mLvl[2].match(/<w:numFmt\b[^>]*w:val="([^"]+)"/)?.[1] || 'decimal'
+      niveles.set(ilvl, fmt)
+    }
+    abstractFormats.set(absId, niveles)
+  }
+
+  const numIdAFormatos = new Map()
+  for (const mNum of xmlNumbering.matchAll(/<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g)) {
+    const numId = mNum[1]
+    const absId = mNum[2].match(/<w:abstractNumId\b[^>]*w:val="(\d+)"/)?.[1]
+    if (absId && abstractFormats.has(absId)) {
+      numIdAFormatos.set(numId, abstractFormats.get(absId))
+    }
+  }
+  return numIdAFormatos
+}
+
+function formatearMarcadorLista(fmt, contador) {
+  if (fmt === 'lowerLetter') {
+    return `${String.fromCharCode(96 + ((contador - 1) % 26) + 1)}. `
+  }
+  if (fmt === 'upperLetter') {
+    return `${String.fromCharCode(64 + ((contador - 1) % 26) + 1)}. `
+  }
+  if (fmt === 'bullet') return ''
+  return `${contador}. `
+}
+
+function esLineaRuidoEncabezado(linea = '') {
+  const l = String(linea || '').replace(/^\|+\s*/, '').trim()
+  if (!l) return true
+  if (/^[_.\-=]{4,}$/.test(l)) return true
+  if (/^(fecha|nombre|apellidos|c[oó]d\.?|c[oó]digo|organizaci[oó]n|presencial|virtual|modalidad|n[oº°]\.?\s*\d*|versi[oó]n|p[aá]gina\s*\d+|firma|documento|c[eé]dula|dni|cargo|evaluador|formador)\s*:?\s*[_\s\d\-/.]*$/i.test(l)) {
+    return true
+  }
+  if (/^cuestionario\b/i.test(l) && l.length < 90) return true
+  return false
+}
+
+/**
+ * Limpia ruido de encabezados/fechas y, si detecta un cuestionario o base de preguntas,
+ * enumera ordenadamente cada pregunta (1., 2., 3...) y sus opciones (a., b., c., d.).
+ */
+const MARCADOR_INTERNO_CORRECTA = '<<RESPUESTA_MARCADA>>'
+
+function detectarParrafoMarcadoDocx(bloqueP = '') {
+  let charsTotales = 0
+  let charsMarcados = 0
+
+  // Revisar sombreado a nivel de párrafo (<w:pPr><w:shd .../>)
+  const pPr = bloqueP.match(/<w:pPr\b[^>]*>([\s\S]*?)<\/w:pPr>/)?.[1] || ''
+  const parrafoSombreado = /<w:shd\b[^>]*w:fill="(?!auto|FFFFFF|ffffff|000000)[0-9A-Fa-f]{6}"/i.test(pPr)
+
+  for (const mr of bloqueP.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)) {
+    const cuerpoR = mr[1]
+    const textoRun = decodificarEntidadesXml(
+      cuerpoR.replace(/<w:tab\b[^>]*\/>/g, ' ').replace(/<[^>]+>/g, ''),
+    ).trim()
+    if (!textoRun) continue
+    // Ignorar prefijos sueltos como "a.", "b)", "1." para no confundir viñetas en negrilla
+    if (/^(?:[a-e]|\d{1,3})[\)\.\-:]?$/i.test(textoRun)) continue
+
+    const rPr = cuerpoR.match(/<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>/)?.[1] || ''
+    const esNegrilla =
+      /<w:b(?:\s+w:val="(?:true|1)")?\s*\/>/i.test(rPr) &&
+      !/<w:b\s+w:val="(?:false|0)"\s*\/>/i.test(rPr)
+    const esResaltado = /<w:highlight\b[^>]*w:val="(?!none)[^"]+"/i.test(rPr)
+    const esSombreado = /<w:shd\b[^>]*w:fill="(?!auto|FFFFFF|ffffff|000000)[0-9A-Fa-f]{6}"/i.test(rPr)
+    const esColor =
+      /<w:color\b[^>]*w:val="(?!auto|000000|111111|222222|333333|444444|555555)[0-9A-Fa-f]{6}"/i.test(
+        rPr,
+      )
+    const esSubrayado = /<w:u\b[^>]*w:val="(?!none)[^"]+"/i.test(rPr)
+
+    const len = textoRun.length
+    charsTotales += len
+    if (parrafoSombreado || esNegrilla || esResaltado || esSombreado || esColor || esSubrayado) {
+      charsMarcados += len
+    }
+  }
+
+  return charsTotales >= 2 && charsMarcados / charsTotales >= 0.6
+}
+
+function extraerYLimpiarMarcaCorrecta(texto = '') {
+  let limpio = String(texto || '').trim()
+  let marcada = false
+
+  if (limpio.includes(MARCADOR_INTERNO_CORRECTA)) {
+    marcada = true
+    limpio = limpio.replace(new RegExp(MARCADOR_INTERNO_CORRECTA, 'g'), '').trim()
+  }
+  if (/\[CORRECTA\]/i.test(limpio)) {
+    marcada = true
+    limpio = limpio.replace(/\s*\[CORRECTA\]\s*/gi, ' ').trim()
+  }
+  if (/(?:^\s*[\*✓✔✅]\s*|\s*[\*✓✔✅]\s*$|\(\s*correcta\s*\)|\[\s*x\s*\])/i.test(limpio)) {
+    marcada = true
+    limpio = limpio
+      .replace(/^\s*[\*✓✔✅]\s*/g, '')
+      .replace(/\s*[\*✓✔✅]\s*$/g, '')
+      .replace(/\s*\(\s*correcta\s*\)\s*/gi, ' ')
+      .replace(/\s*\[\s*x\s*\]\s*/gi, ' ')
+      .trim()
+  }
+
+  return { texto: limpio.replace(/\s+/g, ' ').trim(), marcada }
+}
+
+export function limpiarYOrganizarTextoExtraido(textoCrudo = '') {
+  const lineasCrudas = String(textoCrudo || '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => {
+      const sinMarca = l.replace(new RegExp(MARCADOR_INTERNO_CORRECTA, 'g'), '').trim()
+      return sinMarca.length > 0 && !esLineaRuidoEncabezado(sinMarca)
+    })
+
+  if (lineasCrudas.length === 0) return ''
+
+  const limpiarParaDeteccion = (l) =>
+    l.replace(new RegExp(MARCADOR_INTERNO_CORRECTA, 'g'), '').replace(/\s*\[CORRECTA\]\s*/gi, '').trim()
+
+  const esOpcionExplicita = (l) => /^[a-e][\)\.\-:]\s+\S/i.test(limpiarParaDeteccion(l))
+  const esLineaRespuesta = (l) =>
+    /^(respuesta|correcta|clave|soluci[oó]n)\s*:/i.test(limpiarParaDeteccion(l))
+  const esNumeroPregunta = (l) =>
+    /^(?:pregunta\s*|p\s*)?\d{1,3}[\)\.\-:]\s+\S/i.test(limpiarParaDeteccion(l))
+  const tieneInterrogacion = (l) => {
+    const c = limpiarParaDeteccion(l)
+    return /[¿?]/.test(c) && c.length >= 12 && !esOpcionExplicita(l)
+  }
+  const esEnunciadoDosPuntos = (l) => {
+    const c = limpiarParaDeteccion(l)
+    return c.endsWith(':') && c.length >= 22 && !esOpcionExplicita(l) && !esLineaRespuesta(l)
+  }
+
+  const esPreguntaExplicita = (l) =>
+    esNumeroPregunta(l) || tieneInterrogacion(l) || esEnunciadoDosPuntos(l)
+
+  const totalPreguntasDetectadas = lineasCrudas.filter(esPreguntaExplicita).length
+  const totalOpcionesExplicitas = lineasCrudas.filter(esOpcionExplicita).length
+
+  if (totalPreguntasDetectadas < 2 && totalOpcionesExplicitas < 4) {
+    return lineasCrudas.map(limpiarParaDeteccion).join('\n').trim()
+  }
+
+  const bloques = []
+  const encabezadoPrevio = []
+  let numPregunta = 0
+  let opcionesActuales = []
+  let respuestaActual = ''
+  let enunciadoActual = ''
+
+  const cerrarBloque = () => {
+    if (!enunciadoActual) return
+    const lineasBloque = [`${numPregunta}. ${enunciadoActual}`]
+    const totalMarcadas = opcionesActuales.filter((o) => o.marcada).length
+    // Solo etiquetar [CORRECTA] si al menos 1 opción está marcada y NO todas (evita falsos positivos si todo el doc es negrilla)
+    const usarMarca = totalMarcadas > 0 && totalMarcadas < opcionesActuales.length
+
+    opcionesActuales.forEach((opt, idx) => {
+      const letra = String.fromCharCode(97 + (idx % 26))
+      const sufijo = usarMarca && opt.marcada ? ' [CORRECTA]' : ''
+      lineasBloque.push(`${letra}. ${opt.texto}${sufijo}`)
+    })
+    if (respuestaActual) lineasBloque.push(respuestaActual)
+    bloques.push(lineasBloque.join('\n'))
+    enunciadoActual = ''
+    opcionesActuales = []
+    respuestaActual = ''
+  }
+
+  const iniciarNuevaPregunta = (linea) => {
+    cerrarBloque()
+    numPregunta += 1
+    enunciadoActual = limpiarParaDeteccion(linea)
+      .replace(/^(?:pregunta\s*|p\s*)?\d{1,3}[\)\.\-:]\s*/i, '')
+      .trim()
+  }
+
+  for (const linea of lineasCrudas) {
+    if (esPreguntaExplicita(linea)) {
+      iniciarNuevaPregunta(linea)
+      continue
+    }
+
+    if (!enunciadoActual) {
+      encabezadoPrevio.push(limpiarParaDeteccion(linea))
+      continue
+    }
+
+    if (esLineaRespuesta(linea)) {
+      respuestaActual = limpiarParaDeteccion(linea)
+      continue
+    }
+
+    if (esOpcionExplicita(linea)) {
+      const { texto, marcada } = extraerYLimpiarMarcaCorrecta(linea)
+      const textoSinLetra = texto.replace(/^[a-e][\)\.\-:]\s*/i, '').trim()
+      opcionesActuales.push({ texto: textoSinLetra, marcada })
+      continue
+    }
+
+    if (opcionesActuales.length >= 4) {
+      iniciarNuevaPregunta(linea)
+      continue
+    }
+
+    const { texto, marcada } = extraerYLimpiarMarcaCorrecta(linea)
+    opcionesActuales.push({ texto, marcada })
+  }
+  cerrarBloque()
+
+  if (bloques.length < 2) {
+    return lineasCrudas.map(limpiarParaDeteccion).join('\n')
+  }
+  return [...encabezadoPrevio, ...bloques].join('\n\n')
+}
+
 // [BLOQUE 3 - EXTRACTORES WORD (.DOCX), POWERPOINT (.PPTX) Y EXCEL (.XLSX)]:
 export function extraerTextoDocx(bufferZip) {
   const entradas = leerEntradasZip(bufferZip)
+  const xmlNumbering = entradas.get('word/numbering.xml')?.toString('utf8') || ''
+  const mapaFormatos = construirMapaFormatosNumeracion(xmlNumbering)
+
+  // Leer solo el cuerpo principal del documento (excluyendo encabezados/pies con códigos y fechas repetitivas)
   const archivosXml = Array.from(entradas.keys())
-    .filter((k) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(k))
+    .filter((k) => /^word\/(document|footnotes|endnotes)\.xml$/i.test(k))
     .sort((a, b) => {
       if (a === 'word/document.xml') return -1
       if (b === 'word/document.xml') return 1
       return ordenarPorNumeroArchivo(a, b)
     })
 
-  const secciones = []
+  const contadores = new Map()
+  const lineas = []
+
   for (const ruta of archivosXml) {
     const xml = entradas.get(ruta)?.toString('utf8') || ''
     if (!xml) continue
-    const texto = decodificarEntidadesXml(
-      xml
-        .replace(/<w:tab\b[^>]*\/>/g, ' ')
-        .replace(/<w:br\b[^>]*\/>/g, '\n')
-        .replace(/<\/w:tc>/g, ' | ')
-        .replace(/<\/w:tr>/g, '\n')
-        .replace(/<\/w:p>/g, '\n')
-        .replace(/<[^>]+>/g, ''),
-    )
-      .split(/\r?\n/)
-      .map((l) => l.replace(/\s*\|\s*$/, '').replace(/\s+/g, ' ').trim())
-      .filter(Boolean)
-      .join('\n')
 
-    if (texto) secciones.push(texto)
+    for (const mp of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
+      const bloqueP = mp[1]
+      const textoCrudo = decodificarEntidadesXml(
+        bloqueP
+          .replace(/<w:tab\b[^>]*\/>/g, ' ')
+          .replace(/<w:br\b[^>]*\/>/g, '\n')
+          .replace(/<[^>]+>/g, ''),
+      )
+        .replace(/\s+/g, ' ')
+        .trim()
+
+      if (!textoCrudo) continue
+
+      const numId = bloqueP.match(/<w:numId\b[^>]*w:val="(\d+)"/)?.[1]
+      const ilvlRaw = bloqueP.match(/<w:ilvl\b[^>]*w:val="(\d+)"/)?.[1]
+      let prefijo = ''
+
+      if (numId && numId !== '0') {
+        const ilvl = Number(ilvlRaw || 0)
+        const claveNivel = `${numId}:${ilvl}`
+        const siguiente = (contadores.get(claveNivel) || 0) + 1
+        contadores.set(claveNivel, siguiente)
+        // Reiniciar subniveles (ej. a, b, c, d) cuando avanza el nivel superior (ej. 1, 2, 3)
+        for (const k of Array.from(contadores.keys())) {
+          const [idK, lvlK] = k.split(':')
+          if (idK === numId && Number(lvlK) > ilvl) {
+            contadores.delete(k)
+          }
+        }
+        const fmt =
+          mapaFormatos.get(numId)?.get(ilvl) || (ilvl > 0 ? 'lowerLetter' : 'decimal')
+        // No duplicar prefijo si el usuario ya lo escribió a mano
+        if (!/^(\d{1,3}[\)\.\-:]|[a-e][\)\.\-:])\s+/i.test(textoCrudo)) {
+          prefijo = formatearMarcadorLista(fmt, siguiente)
+        }
+      }
+
+      const estaMarcado = detectarParrafoMarcadoDocx(bloqueP)
+      const sufijoMarca = estaMarcado ? ` ${MARCADOR_INTERNO_CORRECTA}` : ''
+      lineas.push(`${prefijo}${textoCrudo}${sufijoMarca}`.trim())
+    }
   }
 
-  return secciones.join('\n\n').slice(0, MAX_CARACTERES_TRANSCRIPCION)
+  return limpiarYOrganizarTextoExtraido(lineas.join('\n')).slice(0, MAX_CARACTERES_TRANSCRIPCION)
 }
 
 export function extraerTextoPptx(bufferZip) {

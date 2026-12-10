@@ -2,9 +2,11 @@
 // MAPA DEL ARCHIVO: frontend/src/vistas/formador/usar_gestor_material_ia.ts
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Composable que gestiona el formulario de carga universal de documentos para
-//   el cerebro interno de la IA, el filtrado por área/día y la eliminación con
-//   confirmación explícita.
+//   Composable que gestiona la Base de Conocimiento IA organizada por TEMAS
+//   independientes creados por el Formador (ej. "Padua"):
+//   - Los Temas existen de forma independiente al contenido.
+//   - Cada contenido/archivo subido se vincula a UNO o VARIOS temas elegidos
+//     por el Formador (`temas_vinculados`).
 //
 // ¿Con qué otros archivos se conecta?
 //   - Consume `clienteApi` desde: `../../servicios/cliente_api.ts`.
@@ -12,12 +14,28 @@
 //   - Consumido por: `./GestorMaterialCerebroIa.vue`.
 // ==============================================================================
 
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { clienteApi } from '../../servicios/cliente_api'
 import type { AreaCapacitacion, MaterialEstudio, TipoRecursoEstudio } from '../../tipos/modelos'
-import { procesarArchivoUniversalIa, type MaterialConArea } from './utilidades_material_ia'
+import {
+  contarPreguntasDetectadas,
+  procesarArchivoUniversalIa,
+  type MaterialConArea,
+} from './utilidades_material_ia'
 
-// Centraliza la carga documental, filtrado y CRUD silencioso de la Base de Conocimiento IA.
+export interface TemaConocimientoItem {
+  id: number
+  nombre: string
+  descripcion: string
+}
+
+export function obtenerTemasDeMaterial(m: MaterialConArea): string[] {
+  if (Array.isArray(m.temas_vinculados) && m.temas_vinculados.length > 0) {
+    return m.temas_vinculados.map((t) => String(t).trim()).filter(Boolean)
+  }
+  return []
+}
+
 export function usarGestorMaterialIa(
   obtenerAreas: () => AreaCapacitacion[],
   obtenerNombreFormador: () => string,
@@ -27,25 +45,24 @@ export function usarGestorMaterialIa(
     onError: (msg: string) => void
   },
 ) {
-  const areaSeleccionadaId = ref(0)
-  const diaSeleccionado = ref(0)
+  const temasCreados = ref<TemaConocimientoItem[]>([])
+  const nuevoTemaNombre = ref('')
+  const creandoTema = ref(false)
+  const temaFiltroActivo = ref<string>('__TODOS__')
+  const temasSeleccionadosSubida = ref<string[]>([])
+
   const tituloDocumentoDia = ref('')
-  const temaEspecificoDia = ref('')
   const subtemaEspecifico = ref('')
   const palabrasClave = ref('')
-  const alcanceContenido = ref<'especifico' | 'varias_areas' | 'transversal'>('transversal')
-  const otrasAreasSeleccionadas = ref<string[]>([])
   const contenidoTextoIa = ref('')
   const tipoRecursoSeleccionado = ref<TipoRecursoEstudio>('texto')
   const nombreArchivoAdjunto = ref('')
   const archivoBase64Adjunto = ref('')
   const procesandoArchivo = ref(false)
-  const mostrarTodoElContenidoArea = ref(true)
+  const progresoEscaneo = ref('')
 
-  const areaActiva = computed(() =>
-    areaSeleccionadaId.value > 0
-      ? obtenerAreas().find((a) => a.id === areaSeleccionadaId.value) || null
-      : null,
+  const preguntasDetectadasTexto = computed(() =>
+    contarPreguntasDetectadas(contenidoTextoIa.value),
   )
 
   const todosLosMaterialesGlobal = computed<MaterialConArea[]>(() => {
@@ -58,50 +75,121 @@ export function usarGestorMaterialIa(
     return lista.sort((a, b) => b.id - a.id)
   })
 
-  // Filtra los materiales cargados que corresponden a una jornada específica del plan.
-  function materialesDelDia(d: number): MaterialConArea[] {
-    const fuente: MaterialConArea[] = areaActiva.value
-      ? (areaActiva.value.materiales || []).map((m) => ({
-          ...m,
-          nombre_area: areaActiva.value?.nombre_area,
-        }))
-      : todosLosMaterialesGlobal.value
-    return fuente.filter((m) => Number(m.dia_organigrama || 0) === d)
+  function materialPerteneceATema(m: MaterialConArea, nombreTema: string): boolean {
+    const objetivo = nombreTema.trim().toLowerCase()
+    const vinculados = obtenerTemasDeMaterial(m)
+    if (vinculados.some((t) => t.toLowerCase() === objetivo)) return true
+    return String(m.tema_especifico || '').trim().toLowerCase() === objetivo
   }
 
-  const materialesVisibles = computed<MaterialConArea[]>(() =>
-    mostrarTodoElContenidoArea.value
-      ? todosLosMaterialesGlobal.value
-      : materialesDelDia(diaSeleccionado.value),
-  )
-
-  // Agrega o retira un área secundaria cuando el alcance es multi-área.
-  function alternarOtraArea(nombreArea: string): void {
-    const idx = otrasAreasSeleccionadas.value.indexOf(nombreArea)
-    if (idx >= 0) otrasAreasSeleccionadas.value.splice(idx, 1)
-    else otrasAreasSeleccionadas.value.push(nombreArea)
+  function contarMaterialesPorTema(nombreTema: string): number {
+    return todosLosMaterialesGlobal.value.filter((m) => materialPerteneceATema(m, nombreTema)).length
   }
 
-  // Restablece los campos asociados al archivo adjunto.
+  const materialesVisibles = computed<MaterialConArea[]>(() => {
+    if (temaFiltroActivo.value === '__TODOS__') {
+      return todosLosMaterialesGlobal.value
+    }
+    return todosLosMaterialesGlobal.value.filter((m) =>
+      materialPerteneceATema(m, temaFiltroActivo.value),
+    )
+  })
+
+  async function cargarTemas(): Promise<void> {
+    try {
+      temasCreados.value = await clienteApi.listarTemasIa()
+    } catch {
+      // Mantener lista actual si falla temporalmente
+    }
+  }
+
+  function alternarTemaSubida(nombreTema: string): void {
+    const idx = temasSeleccionadosSubida.value.findIndex(
+      (t) => t.toLowerCase() === nombreTema.toLowerCase(),
+    )
+    if (idx >= 0) {
+      temasSeleccionadosSubida.value.splice(idx, 1)
+    } else {
+      temasSeleccionadosSubida.value.push(nombreTema)
+    }
+  }
+
+  function estaTemaSeleccionadoSubida(nombreTema: string): boolean {
+    return temasSeleccionadosSubida.value.some(
+      (t) => t.toLowerCase() === nombreTema.toLowerCase(),
+    )
+  }
+
+  async function crearNuevoTema(): Promise<void> {
+    const limpio = nuevoTemaNombre.value.replace(/\s+/g, ' ').trim()
+    if (limpio.length < 2) {
+      callbacks.onError('Escribe un nombre para el tema (mínimo 2 caracteres).')
+      return
+    }
+    creandoTema.value = true
+    try {
+      const creado = await clienteApi.crearTemaIa(limpio)
+      nuevoTemaNombre.value = ''
+      await cargarTemas()
+      if (!estaTemaSeleccionadoSubida(creado.nombre)) {
+        temasSeleccionadosSubida.value.push(creado.nombre)
+      }
+      temaFiltroActivo.value = creado.nombre
+      callbacks.onExito(`Tema «${creado.nombre}» creado. Ya puedes vincularle documentos.`)
+    } catch (e) {
+      callbacks.onError(e instanceof Error ? e.message : 'No se pudo crear el tema.')
+    } finally {
+      creandoTema.value = false
+    }
+  }
+
+  async function eliminarTemaPersonalizado(tema: TemaConocimientoItem): Promise<void> {
+    const ok = window.confirm(
+      `¿Eliminar el tema «${tema.nombre}»? (Los documentos ya subidos no se borran).`,
+    )
+    if (!ok) return
+    try {
+      await clienteApi.eliminarTemaIa(tema.id)
+      if (temaFiltroActivo.value.toLowerCase() === tema.nombre.toLowerCase()) {
+        temaFiltroActivo.value = '__TODOS__'
+      }
+      temasSeleccionadosSubida.value = temasSeleccionadosSubida.value.filter(
+        (t) => t.toLowerCase() !== tema.nombre.toLowerCase(),
+      )
+      await cargarTemas()
+      callbacks.onExito(`Tema «${tema.nombre}» eliminado.`)
+    } catch (e) {
+      callbacks.onError(e instanceof Error ? e.message : 'No se pudo eliminar el tema.')
+    }
+  }
+
+  function seleccionarTemaFiltro(nombreTema: string): void {
+    temaFiltroActivo.value = nombreTema
+    if (nombreTema !== '__TODOS__' && temasSeleccionadosSubida.value.length === 0) {
+      temasSeleccionadosSubida.value = [nombreTema]
+    }
+  }
+
   function limpiarArchivoAdjunto(): void {
     nombreArchivoAdjunto.value = ''
     archivoBase64Adjunto.value = ''
     tipoRecursoSeleccionado.value = 'texto'
   }
 
-  // Procesa un archivo universal (PDF, Office, imagen o TXT) y autocompleta el formulario.
   async function manejarSeleccionArchivoIa(evento: Event): Promise<void> {
     const input = evento.target as HTMLInputElement
     const archivo = input.files?.[0]
     if (!archivo) return
     procesandoArchivo.value = true
+    progresoEscaneo.value = 'Iniciando escaneo completo del documento...'
     try {
-      const res = await procesarArchivoUniversalIa(archivo)
+      const res = await procesarArchivoUniversalIa(archivo, (msg) => {
+        progresoEscaneo.value = msg
+      })
       nombreArchivoAdjunto.value = res.nombreArchivo
       archivoBase64Adjunto.value = res.archivoBase64
       tipoRecursoSeleccionado.value = res.tipoRecurso
       tituloDocumentoDia.value = res.tituloSugerido
-      temaEspecificoDia.value = res.temaSugerido
       subtemaEspecifico.value = res.subtemaSugerido
       if (res.palabrasClaveSugeridas) palabrasClave.value = res.palabrasClaveSugeridas
       contenidoTextoIa.value = res.contenidoExtraido
@@ -113,52 +201,45 @@ export function usarGestorMaterialIa(
       )
     } finally {
       procesandoArchivo.value = false
+      progresoEscaneo.value = ''
       input.value = ''
     }
   }
 
-  // Envía el material al cerebro interno de la IA sin disparar notificaciones a practicantes.
   async function subirInformacionIa(): Promise<void> {
+    if (temasSeleccionadosSubida.value.length === 0) {
+      callbacks.onError('Selecciona al menos un Tema de los que creaste para vincular este contenido.')
+      return
+    }
+    const temasElegidos = [...temasSeleccionadosSubida.value]
     try {
-      const esGeneral = areaSeleccionadaId.value === 0 || alcanceContenido.value === 'transversal'
-      const areaPrincipalNombre = areaActiva.value?.nombre_area || ''
-      const areasAplicacion = esGeneral
-        ? obtenerAreas().map((a) => a.nombre_area)
-        : alcanceContenido.value === 'varias_areas'
-          ? Array.from(new Set([areaPrincipalNombre, ...otrasAreasSeleccionadas.value].filter(Boolean)))
-          : areaPrincipalNombre
-            ? [areaPrincipalNombre]
-            : []
-
       await clienteApi.cargarMaterialEstudio({
-        area_id: areaSeleccionadaId.value,
-        dia_organigrama: diaSeleccionado.value,
+        area_id: 0,
+        dia_organigrama: 0,
         titulo_documento: tituloDocumentoDia.value.trim(),
-        tema_especifico: temaEspecificoDia.value.trim() || tituloDocumentoDia.value.trim(),
+        tema_especifico: temasElegidos[0],
+        temas_vinculados: temasElegidos,
         contenido_texto: contenidoTextoIa.value.trim(),
         tipo_recurso: tipoRecursoSeleccionado.value,
         nombre_archivo: nombreArchivoAdjunto.value,
         archivo_base64: archivoBase64Adjunto.value,
-        es_transversal: esGeneral,
-        areas_aplicacion: areasAplicacion,
+        es_transversal: true,
+        areas_aplicacion: obtenerAreas().map((a) => a.nombre_area),
         subtema: subtemaEspecifico.value.trim(),
         palabras_clave: palabrasClave.value.trim(),
         tipo_documento_objetivo: 'Base de Conocimiento IA',
         audiencia_roles: ['ninguno'],
         creado_por: obtenerNombreFormador(),
       })
-      const etiquetaDia =
-        diaSeleccionado.value > 0 ? `Día ${diaSeleccionado.value}` : 'Sin día específico (General)'
       callbacks.onExito(
-        `Información cargada internamente a la IA (${etiquetaDia} · ${esGeneral ? 'General / Todas las áreas' : areasAplicacion.join(', ')}). Lista para Chat IA y Creador de Juegos.`,
+        `Contenido vinculado a: ${temasElegidos.join(', ')}. Listo para evaluaciones y Chat IA.`,
       )
       tituloDocumentoDia.value = ''
-      temaEspecificoDia.value = ''
       subtemaEspecifico.value = ''
       palabrasClave.value = ''
-      otrasAreasSeleccionadas.value = []
       contenidoTextoIa.value = ''
       limpiarArchivoAdjunto()
+      temaFiltroActivo.value = temasElegidos[0]
       callbacks.onActualizado()
     } catch (e) {
       callbacks.onError(
@@ -167,7 +248,6 @@ export function usarGestorMaterialIa(
     }
   }
 
-  // Solicita confirmación explícita y elimina un documento de la Base de Conocimiento IA.
   async function eliminarInformacionIa(material: MaterialEstudio): Promise<void> {
     const confirmado = window.confirm(
       `¿Seguro que deseas eliminar «${material.titulo_documento}» de la Base de Conocimiento IA?`,
@@ -184,26 +264,33 @@ export function usarGestorMaterialIa(
     }
   }
 
+  onMounted(() => cargarTemas())
+
   return {
-    areaSeleccionadaId,
-    diaSeleccionado,
+    temasCreados,
+    nuevoTemaNombre,
+    creandoTema,
+    temaFiltroActivo,
+    temasSeleccionadosSubida,
     tituloDocumentoDia,
-    temaEspecificoDia,
     subtemaEspecifico,
     palabrasClave,
-    alcanceContenido,
-    otrasAreasSeleccionadas,
     contenidoTextoIa,
     tipoRecursoSeleccionado,
     nombreArchivoAdjunto,
     archivoBase64Adjunto,
     procesandoArchivo,
-    mostrarTodoElContenidoArea,
-    areaActiva,
+    progresoEscaneo,
+    preguntasDetectadasTexto,
     todosLosMaterialesGlobal,
     materialesVisibles,
-    materialesDelDia,
-    alternarOtraArea,
+    contarMaterialesPorTema,
+    obtenerTemasDeMaterial,
+    alternarTemaSubida,
+    estaTemaSeleccionadoSubida,
+    crearNuevoTema,
+    eliminarTemaPersonalizado,
+    seleccionarTemaFiltro,
     limpiarArchivoAdjunto,
     manejarSeleccionArchivoIa,
     subirInformacionIa,

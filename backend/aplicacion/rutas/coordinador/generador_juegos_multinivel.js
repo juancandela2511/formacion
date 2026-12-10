@@ -75,11 +75,13 @@ export async function generarJuegoMultinivel({ cuerpo, fuente, promptLimpio }) {
   const totalNiveles =
     nivelesSolicitados > 0
       ? Math.min(4, Math.max(1, nivelesSolicitados))
-      : textoTotal.length >= 2600
-        ? 3
-        : textoTotal.length >= 1100
-          ? 2
-          : 1
+      : textoTotal.length >= 4200
+        ? 4
+        : textoTotal.length >= 2000
+          ? 3
+          : textoTotal.length >= 850
+            ? 2
+            : 1
 
   const promptEfectivo =
     promptLimpio ||

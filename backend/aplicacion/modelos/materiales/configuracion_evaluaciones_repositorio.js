@@ -27,6 +27,12 @@ export async function obtenerConfiguracionEvaluaciones() {
     evaluacion_final_disponible: true,
     modo_quiz_diario: cfgMem.modo_quiz_diario || 'todos_temas_dia',
     material_diario_id: cfgMem.material_diario_id || null,
+    firma_formador_base64: String(cfgMem.firma_formador_base64 || ''),
+    nombre_formador_firma: String(cfgMem.nombre_formador_firma || 'Formador de Capacitación'),
+    puntaje_minimo_aprobacion_final: Math.min(
+      100,
+      Math.max(1, Number(cfgMem.puntaje_minimo_aprobacion_final || 85)),
+    ),
   }
   if (!estadoConexionBd.usandoPostgres) return porDefecto
 
@@ -51,6 +57,12 @@ export async function obtenerConfiguracionEvaluaciones() {
     evaluacion_final_disponible: true,
     modo_quiz_diario: fila.modo_quiz_diario || 'todos_temas_dia',
     material_diario_id: fila.material_diario_id ? Number(fila.material_diario_id) : null,
+    firma_formador_base64: String(fila.firma_formador_base64 || ''),
+    nombre_formador_firma: String(fila.nombre_formador_firma || 'Formador de Capacitación'),
+    puntaje_minimo_aprobacion_final: Math.min(
+      100,
+      Math.max(1, Number(fila.puntaje_minimo_aprobacion_final || 85)),
+    ),
   }
 }
 
@@ -84,6 +96,18 @@ export async function guardarConfiguracionEvaluaciones(datos = {}) {
     modoQuizDiario === 'tema_especifico' && datos.material_diario_id
       ? Number(datos.material_diario_id)
       : null
+  const firmaFormadorBase64 =
+    datos.firma_formador_base64 !== undefined
+      ? String(datos.firma_formador_base64 || '')
+      : actual.firma_formador_base64
+  const nombreFormadorFirma =
+    datos.nombre_formador_firma !== undefined && String(datos.nombre_formador_firma).trim()
+      ? String(datos.nombre_formador_firma).trim().slice(0, 140)
+      : actual.nombre_formador_firma
+  const puntajeMinimoFinal =
+    datos.puntaje_minimo_aprobacion_final !== undefined
+      ? Math.min(100, Math.max(1, Number(datos.puntaje_minimo_aprobacion_final || 85)))
+      : actual.puntaje_minimo_aprobacion_final
 
   const resultado = {
     preguntas_por_quiz_diario: preguntas,
@@ -92,14 +116,17 @@ export async function guardarConfiguracionEvaluaciones(datos = {}) {
     evaluacion_final_disponible: true,
     modo_quiz_diario: modoQuizDiario,
     material_diario_id: materialDiarioId,
+    firma_formador_base64: firmaFormadorBase64,
+    nombre_formador_firma: nombreFormadorFirma,
+    puntaje_minimo_aprobacion_final: puntajeMinimoFinal,
   }
   estadoConexionBd.memoria.configuracion_formacion = { ...resultado }
 
   if (estadoConexionBd.usandoPostgres) {
     await ejecutarConsulta(
       `INSERT INTO configuracion_evaluaciones
-       (id, preguntas_por_quiz_diario, evaluaciones_diarias_activas, dias_habilitados_json, evaluacion_final_disponible, modo_quiz_diario, material_diario_id, fecha_actualizacion)
-       VALUES (1, $1, $2, $3, TRUE, $4, $5, CURRENT_TIMESTAMP)
+       (id, preguntas_por_quiz_diario, evaluaciones_diarias_activas, dias_habilitados_json, evaluacion_final_disponible, modo_quiz_diario, material_diario_id, firma_formador_base64, nombre_formador_firma, puntaje_minimo_aprobacion_final, fecha_actualizacion)
+       VALUES (1, $1, $2, $3, TRUE, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP)
        ON CONFLICT (id) DO UPDATE SET
          preguntas_por_quiz_diario = EXCLUDED.preguntas_por_quiz_diario,
          evaluaciones_diarias_activas = EXCLUDED.evaluaciones_diarias_activas,
@@ -107,8 +134,20 @@ export async function guardarConfiguracionEvaluaciones(datos = {}) {
          evaluacion_final_disponible = TRUE,
          modo_quiz_diario = EXCLUDED.modo_quiz_diario,
          material_diario_id = EXCLUDED.material_diario_id,
+         firma_formador_base64 = EXCLUDED.firma_formador_base64,
+         nombre_formador_firma = EXCLUDED.nombre_formador_firma,
+         puntaje_minimo_aprobacion_final = EXCLUDED.puntaje_minimo_aprobacion_final,
          fecha_actualizacion = CURRENT_TIMESTAMP`,
-      [preguntas, diariasActivas, JSON.stringify(diasHabilitados), modoQuizDiario, materialDiarioId],
+      [
+        preguntas,
+        diariasActivas,
+        JSON.stringify(diasHabilitados),
+        modoQuizDiario,
+        materialDiarioId,
+        firmaFormadorBase64,
+        nombreFormadorFirma,
+        puntajeMinimoFinal,
+      ],
     )
   }
   return resultado

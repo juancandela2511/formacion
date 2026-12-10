@@ -27,6 +27,7 @@ import {
 import {
   crearSesionQuiz,
   guardarRespuestaDePregunta,
+  listarQuicesParaAprendiz,
   listarRespuestasDeAprendiz,
   obtenerPreguntaPorIdYAprendiz,
   registrarAlertaCamaraEnSesion,
@@ -48,7 +49,29 @@ export const enrutadorAprendiz = Router()
 async function manejarGenerarQuiz(req, res) {
   try {
     const datos = validarPeticionGenerarQuiz(req.body)
-    const todasLasAreas = await listarAreasConMateriales()
+    let numeroIntentoQuiz = 1
+
+    // Si es un Quiz Publicado específico, validar bloqueo y oportunidades autorizadas
+    if (datos.quiz_publicado_id) {
+      const lista = await listarQuicesParaAprendiz(datos.aprendiz_id)
+      const quizObj = lista.find((q) => Number(q.id) === Number(datos.quiz_publicado_id))
+      if (!quizObj) {
+        return res.status(404).json({ detail: 'El quiz seleccionado no existe o fue retirado.' })
+      }
+      if (!quizObj.puede_presentar) {
+        return res.status(403).json({
+          detail: quizObj.aprobado
+            ? 'Ya aprobaste este quiz.'
+            : 'Este quiz ya fue realizado y está bloqueado. Solo el Formador puede habilitarte una 2.ª o 3.ª oportunidad.',
+        })
+      }
+      datos.cantidad_preguntas = quizObj.cantidad_preguntas
+      datos.es_evaluacion_final = Boolean(quizObj.es_evaluacion_final)
+      if (quizObj.material_id) datos.material_id = quizObj.material_id
+      numeroIntentoQuiz = quizObj.numero_proximo_intento || 1
+    }
+
+    const todasLasAreas = await listarAreasConMateriales({ incluirBase64: false })
     const areasConMaterial = todasLasAreas.filter(
       (a) => Array.isArray(a.materiales) && a.materiales.length > 0,
     )
@@ -77,6 +100,8 @@ async function manejarGenerarQuiz(req, res) {
       datos.cantidad_preguntas,
       diaObjetivo,
       datos.es_evaluacion_final,
+      datos.quiz_publicado_id,
+      numeroIntentoQuiz,
     )
 
     const preguntasCreadas = await generarYGuardarPreguntasQuiz({
@@ -86,6 +111,7 @@ async function manejarGenerarQuiz(req, res) {
       areasConMaterial,
       pesosAreas,
       materialesGlobalesDelDia,
+      historial,
     })
 
     return res.json(preguntasCreadas)
@@ -154,6 +180,14 @@ async function manejarAlertaCamara(req, res) {
     return res.status(400).json({ detail: error.message })
   }
 }
+
+enrutadorAprendiz.get('/quices-disponibles/:aprendiz_id', async (req, res) => {
+  try {
+    return res.json(await listarQuicesParaAprendiz(req.params.aprendiz_id))
+  } catch (error) {
+    return res.status(500).json({ detail: error.message })
+  }
+})
 
 enrutadorAprendiz.post('/generar-quiz', manejarGenerarQuiz)
 enrutadorAprendiz.post('/responder', manejarResponderPregunta)

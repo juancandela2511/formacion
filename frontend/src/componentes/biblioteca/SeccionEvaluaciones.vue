@@ -121,46 +121,43 @@ const emit = defineEmits<{
             >
               <option :value="null">Selecciona la tarjeta de tema específico...</option>
               <option v-for="mat in todosMaterialesTarjetas" :key="mat.id" :value="mat.id">
-                [Día {{ mat.dia_organigrama }} · {{ mat.nombre_area }}] {{ mat.tema_especifico }} — {{ mat.titulo_documento }}
+                [{{ mat.tema_especifico }}] {{ mat.titulo_documento }}
               </option>
             </select>
           </div>
 
-          <button
-            type="button"
-            :disabled="guardandoConfigEval"
-            @click="emit('guardarConfig')"
-            class="w-full rounded-full bg-[#26287A] py-3 text-xs font-black text-white shadow-md hover:bg-[#1c1f63] disabled:opacity-50"
-          >
-            {{ guardandoConfigEval ? 'Guardando...' : 'Guardar Configuración de Evaluaciones' }}
-          </button>
+          <div class="flex flex-wrap gap-2.5 pt-1">
+            <button
+              type="button"
+              :disabled="guardandoConfigEval"
+              @click="configEvaluaciones.evaluaciones_diarias_activas = true; emit('guardarConfig')"
+              class="flex-1 rounded-full bg-emerald-600 px-5 py-3 text-xs font-black text-white shadow-md transition hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {{ guardandoConfigEval ? 'Publicando...' : '+ Subir / Publicar Quiz Diario' }}
+            </button>
+            <button
+              v-if="configEvaluaciones.evaluaciones_diarias_activas"
+              type="button"
+              :disabled="guardandoConfigEval"
+              @click="configEvaluaciones.evaluaciones_diarias_activas = false; emit('guardarConfig')"
+              class="rounded-full border border-slate-300 bg-white px-4 py-3 text-xs font-extrabold text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              Pausar Quiz
+            </button>
+          </div>
         </div>
       </template>
 
       <template v-else>
         <p class="text-xs text-slate-600">
-          {{
-            configEvaluaciones.evaluaciones_diarias_activas
-              ? `Tienes ${configEvaluaciones.dias_habilitados.length} día(s) habilitados por tu Formador (${configEvaluaciones.preguntas_por_quiz_diario} preguntas por quiz).`
-              : 'Las evaluaciones diarias están pausadas temporalmente por el Formador.'
-          }}
+          Revisa los quices publicados por tu Formador, presenta los disponibles y consulta tus resultados y oportunidades habilitadas.
         </p>
-        <div class="flex flex-wrap gap-1.5">
-          <span
-            v-for="d in configEvaluaciones.dias_habilitados"
-            :key="d"
-            class="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-black text-teal-900"
-          >
-            Día {{ d }} activo
-          </span>
-        </div>
         <button
-          v-if="configEvaluaciones.evaluaciones_diarias_activas"
           type="button"
           @click="emit('irAQuicesDiarios')"
           class="rounded-full bg-teal-600 px-6 py-2.5 text-xs font-black text-white shadow-md hover:bg-teal-700"
         >
-          Ir a Quices Diarios →
+          Ir a Mis Quices →
         </button>
       </template>
     </div>

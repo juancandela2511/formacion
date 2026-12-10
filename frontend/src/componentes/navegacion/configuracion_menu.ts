@@ -60,13 +60,14 @@ export function obtenerMenuDerechoPorRol(
 ): ItemMenuBarra[] {
   if (rol === 'formador') {
     return [
-      { id: 'quices_evaluaciones', titulo: 'Quiz Diario & Final' },
+      { id: 'quices_evaluaciones', titulo: 'Plan de Formación y Acción' },
       { id: 'metricas_general', titulo: 'Métricas Generales' },
       {
         id: 'chat_ia',
         titulo: quizEnCurso ? 'Chat IA (Bloqueado durante el Quiz)' : 'Chat con Simon (Tutor IA)',
         deshabilitado: quizEnCurso,
       },
+      { id: 'configuracion_ia', titulo: 'Configuración de IA (Ollama / Externa)' },
     ]
   }
   if (rol === 'aprendiz' || rol === 'colaborador') {

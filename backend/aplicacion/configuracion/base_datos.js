@@ -43,6 +43,12 @@ export const estadoConexionBd = {
     publicaciones_muro: [],
     eventos_notificacion: [],
     confirmaciones_lectura_publicacion: [],
+    configuracion_ia: null,
+    banco_preguntas_material: [],
+    temas_conocimiento: [],
+    plan_accion_formacion: null,
+    quices_publicados: [],
+    oportunidades_quiz_aprendiz: [],
   },
 }
 

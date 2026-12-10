@@ -220,6 +220,23 @@ export async function listarInformesCierreEspana() {
   return estadoConexionBd.memoria.ciclos_cerrados_espana
 }
 
+export async function eliminarInformeCierreEspana(informeId) {
+  const idNum = Number(informeId)
+  if (!idNum) return false
+  if (estadoConexionBd.usandoPostgres) {
+    const res = await ejecutarConsulta(
+      'DELETE FROM ciclos_cerrados_espana WHERE id = $1 RETURNING id',
+      [idNum],
+    )
+    return res.rows.length > 0
+  }
+  const lista = estadoConexionBd.memoria.ciclos_cerrados_espana || []
+  const idx = lista.findIndex((i) => Number(i.id) === idNum)
+  if (idx === -1) return false
+  lista.splice(idx, 1)
+  return true
+}
+
 // [BLOQUE 4 - EXPORTACIÓN / INTERFAZ]:
 // Aquí entregamos todas las funciones de solicitudes, observaciones e Informe España.
 export default {
@@ -231,4 +248,5 @@ export default {
   listarTodasLasObservaciones,
   guardarInformeCierreEspana,
   listarInformesCierreEspana,
+  eliminarInformeCierreEspana,
 }

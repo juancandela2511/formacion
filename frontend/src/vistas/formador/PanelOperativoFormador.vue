@@ -20,7 +20,7 @@ MAPA DEL ARCHIVO: frontend/src/vistas/formador/PanelOperativoFormador.vue
 <script setup lang="ts">
 // [BLOQUE 1 - IMPORTACIONES]:
 // Importamos reactividad de Vue 3, TarjetaAfinidad, clienteApi y modelos.
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import TarjetaAfinidad from '../../componentes/TarjetaAfinidad.vue'
 import type { SeccionMenuFormador } from '../../estados/sesion_usuario'
 import { clienteApi } from '../../servicios/cliente_api'
@@ -53,16 +53,25 @@ const diaObs = ref(1)
 const fortalezas = ref('')
 const aReforzar = ref('')
 const areaSugerida = ref('')
+const temasCreados = ref<Array<{ id: number; nombre: string }>>([])
 const observacionTexto = ref('')
+
+onMounted(async () => {
+  try {
+    temasCreados.value = await clienteApi.listarTemasIa()
+    if (temasCreados.value.length > 0) {
+      areaSugerida.value = temasCreados.value[0].nombre
+    }
+  } catch {
+    // Silencioso
+  }
+})
 
 // [BLOQUE 3 - SINCRONIZACIÓN DE VALORES INICIALES Y ACCIONES]:
 // Inicializamos selectores por defecto, filtramos practicantes y guardamos observación.
 watch(
   () => [props.areas, props.reportes] as const,
-  ([nuevasAreas, nuevosReportes]) => {
-    if (nuevasAreas.length > 0 && !areaSugerida.value) {
-      areaSugerida.value = nuevasAreas[0].nombre_area
-    }
+  ([_nuevasAreas, nuevosReportes]) => {
     if (nuevosReportes.length > 0 && aprendizObsId.value === 0) {
       aprendizObsId.value = nuevosReportes[0].aprendiz_id
     }
@@ -197,7 +206,8 @@ Muestra resumen táctico opcional, formulario de observación y tarjetas con est
         <input v-model="aReforzar" type="text" required placeholder="A reforzar..." class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-sm" />
 
         <select v-model="areaSugerida" class="w-full rounded-full border border-indigo-300 bg-indigo-50/40 px-4 py-2.5 text-sm font-extrabold text-[#26287A]">
-          <option v-for="a in areas" :key="a.id" :value="a.nombre_area">Sugerir: {{ a.nombre_area }}</option>
+          <option value="">Selecciona un tema creado (opcional)...</option>
+          <option v-for="t in temasCreados" :key="t.id" :value="t.nombre">Tema: {{ t.nombre }}</option>
         </select>
 
         <textarea v-model="observacionTexto" rows="3" required placeholder="Observación detallada..." class="w-full rounded-3xl border border-slate-300 p-3.5 text-sm"></textarea>

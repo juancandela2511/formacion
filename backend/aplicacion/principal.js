@@ -29,6 +29,7 @@ import { enrutadorAprendiz } from './rutas/rutas_aprendiz.js'
 import { enrutadorAutenticacion } from './rutas/rutas_autenticacion.js'
 import { enrutadorCoordinador } from './rutas/rutas_coordinador.js'
 import { enrutadorMetricas } from './rutas/rutas_metricas.js'
+import { enrutadorProgreso } from './rutas/rutas_progreso.js'
 import {
   imprimirReporteConsolaSistema,
   obtenerDiagnosticoCompletoSistema,
@@ -64,6 +65,7 @@ aplicacionApi.use('/api/autenticacion', enrutadorAutenticacion)
 aplicacionApi.use('/api/coordinador', enrutadorCoordinador)
 aplicacionApi.use('/api/aprendiz', enrutadorAprendiz)
 aplicacionApi.use('/api/metricas', enrutadorMetricas)
+aplicacionApi.use('/api/progreso', enrutadorProgreso)
 
 const responderDiagnostico = async (_req, res, next) => {
   try {

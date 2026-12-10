@@ -20,6 +20,7 @@ import ModuloChatTutorIa from '../componentes/ModuloChatTutorIa.vue'
 import TarjetaAfinidad from '../componentes/TarjetaAfinidad.vue'
 import SeccionEvaluacionFinal from './aprendiz/SeccionEvaluacionFinal.vue'
 import SeccionQuizDiario from './aprendiz/SeccionQuizDiario.vue'
+import TarjetaProgresoCertificado from './aprendiz/TarjetaProgresoCertificado.vue'
 import { usarVistaAprendiz } from './aprendiz/usar_vista_aprendiz'
 
 const {
@@ -35,6 +36,7 @@ const {
   generandoQuiz,
   enviandoRespuesta,
   reporteMiAvance,
+  quicesDisponibles,
   mensajeError,
   mensajeAscensoColaborador,
   mensajeReinicioPorFoco,
@@ -87,6 +89,8 @@ const {
         </span>
       </nav>
 
+      <TarjetaProgresoCertificado v-if="!tieneQuizActivoSinTerminar" />
+
       <BibliotecaContenidoAprendiz
         v-if="(pestanaAprendiz === 'publicaciones' || pestanaAprendiz === 'contenido' || pestanaAprendiz === 'videos' || pestanaAprendiz === 'juegos') && !tieneQuizActivoSinTerminar"
         :seccion-inicial="seccionBibliotecaActiva"
@@ -97,13 +101,9 @@ const {
 
       <SeccionQuizDiario
         v-else-if="(pestanaAprendiz === 'quices_diarios' && !tieneQuizActivoSinTerminar) || (tieneQuizActivoSinTerminar && !modoEvaluacionFinal)"
-        :dia-elegido="diaOrganigramaElegido"
-        :cantidad-preguntas="cantidadElegida"
-        :evaluaciones-diarias-activas="evaluacionesDiariasActivas"
-        :dias-habilitados="diasHabilitadosFormador"
+        :quices-disponibles="quicesDisponibles"
         :generando-quiz="generandoQuiz"
         :tiene-quiz-activo="tieneQuizActivoSinTerminar"
-        :reporte-avance="reporteMiAvance"
         :mensaje-error="mensajeError"
         :preguntas-quiz="preguntasQuiz"
         :indice-actual="indicePreguntaActual"
@@ -112,8 +112,7 @@ const {
         :personas-detectadas="personasFrenteAPantalla"
         :motivo-bloqueo-camara="motivoBloqueoCamara"
         :modo-evaluacion-final="modoEvaluacionFinal"
-        @cambiar-dia="diaOrganigramaElegido = $event"
-        @iniciar-quiz="iniciarQuiz(false)"
+        @iniciar-quiz-publicado="iniciarQuiz(false, $event)"
         @cambio-bloqueo="manejarCambioBloqueoCamara"
         @responder="registrarRespuestaAprendiz"
         @ir-indice="indicePreguntaActual = $event"

@@ -84,8 +84,12 @@ function tieneArea(nombreArea: string): boolean {
           {{ obtenerInicialesUsuario(usuario.nombre_completo) }}
         </div>
         <div class="min-w-0">
-          <p class="truncate text-sm font-black text-slate-900">{{ limpiarNombreUsuario(usuario.nombre_completo) }}</p>
-          <p class="truncate text-[11px] font-medium text-slate-500">{{ usuario.identificador_acceso }}</p>
+          <p class="truncate text-sm font-black text-slate-900" :title="limpiarNombreUsuario(usuario.nombre_completo)">
+            {{ limpiarNombreUsuario(usuario.nombre_completo) }}
+          </p>
+          <span class="mt-0.5 inline-block rounded-full bg-[#26287A]/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#26287A]">
+            {{ usuario.rol }}
+          </span>
         </div>
       </div>
 
@@ -117,21 +121,6 @@ function tieneArea(nombreArea: string): boolean {
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
             <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
           </svg>
-        </button>
-
-        <button
-          v-if="usuario.rol === 'aprendiz'"
-          type="button"
-          @click="emitir('alternarQuizDiario', usuario)"
-          :title="usuario.tomar_en_cuenta_quiz_diario ? 'Quiz Diario tomado en cuenta' : 'Quiz Diario provisional'"
-          class="flex h-8 items-center gap-1 rounded-full border px-2.5 text-[10px] font-black transition"
-          :class="
-            usuario.tomar_en_cuenta_quiz_diario
-              ? 'border-emerald-400 bg-emerald-500 text-white shadow-sm'
-              : 'border-slate-300 bg-white text-slate-600 hover:border-indigo-300 hover:text-[#26287A]'
-          "
-        >
-          <span>{{ usuario.tomar_en_cuenta_quiz_diario ? 'Diario: Sí' : 'Diario: No' }}</span>
         </button>
 
         <button
@@ -177,33 +166,6 @@ function tieneArea(nombreArea: string): boolean {
           </button>
         </div>
       </div>
-    </div>
-
-    <div class="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 text-[11px]">
-      <div class="min-w-0 truncate">
-        <span class="font-bold text-slate-400">Clave: </span>
-        <span class="font-mono font-extrabold text-slate-800">{{ claveVisible ? (usuario.clave_acceso || '—') : '••••••' }}</span>
-      </div>
-      <button
-        type="button"
-        @click="claveVisible = !claveVisible"
-        :title="claveVisible ? 'Ocultar contraseña' : 'Ver contraseña'"
-        class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-[#26287A]"
-      >
-        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-          <circle cx="12" cy="12" r="3" />
-        </svg>
-      </button>
-    </div>
-
-    <div class="mt-2.5 flex items-center justify-between gap-2 border-t border-slate-200/60 pt-2.5">
-      <div class="flex items-center gap-1.5">
-        <span class="rounded-full bg-[#26287A]/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#26287A]">{{ usuario.rol }}</span>
-        <span v-if="!usuario.activo" class="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black uppercase text-rose-700">Desactivado</span>
-      </div>
-      <span v-if="usuario.areas_asignadas?.length" class="truncate text-[11px] font-bold text-amber-800">{{ usuario.areas_asignadas.join(', ') }}</span>
-      <span v-else-if="usuario.rol === 'coordinador'" class="text-[11px] font-semibold text-slate-400">Sin área asignada</span>
     </div>
 
     <div v-if="usuario.rol === 'coordinador' && editandoAreasAbierto" class="mt-3 space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">

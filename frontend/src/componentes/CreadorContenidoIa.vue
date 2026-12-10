@@ -24,6 +24,7 @@ import type { AreaCapacitacion, ModuloContenidoBloques } from '../tipos/modelos'
 import EstudioBloquesInteractivosIa from './creador_ia/EstudioBloquesInteractivosIa.vue'
 import EstudioCapsulasVideoIa from './creador_ia/EstudioCapsulasVideoIa.vue'
 import EstudioJuegosClasicosIa from './creador_ia/EstudioJuegosClasicosIa.vue'
+import EstudioSubirContenidoDirecto from './creador_ia/EstudioSubirContenidoDirecto.vue'
 import {
   construirTarjetasDisponibles,
   type HerramientaCreadorIa,
@@ -41,6 +42,7 @@ const emit = defineEmits<{
 }>()
 
 // [BLOQUE 3 - ESTADO REACTIVO Y CARGA DE BASE DE CONOCIMIENTO]:
+const modoPrincipal = ref<'crear' | 'subir'>('crear')
 const herramientaActiva = ref<HerramientaCreadorIa>('video_ia')
 const mensajeExito = ref('')
 const mensajeError = ref('')
@@ -108,7 +110,27 @@ onMounted(() => {
           </p>
         </div>
 
-        <div class="flex flex-wrap gap-1.5 rounded-3xl border border-white/20 bg-slate-950/30 p-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="flex rounded-full border border-white/25 bg-slate-950/40 p-1">
+            <button
+              type="button"
+              @click="modoPrincipal = 'subir'"
+              class="rounded-full px-4 py-1.5 text-xs font-black transition"
+              :class="modoPrincipal === 'subir' ? 'bg-amber-300 text-slate-950 shadow' : 'text-white/85 hover:bg-white/10'"
+            >
+              Subir contenido
+            </button>
+            <button
+              type="button"
+              @click="modoPrincipal = 'crear'"
+              class="rounded-full px-4 py-1.5 text-xs font-black transition"
+              :class="modoPrincipal === 'crear' ? 'bg-white text-[#26287A] shadow' : 'text-white/85 hover:bg-white/10'"
+            >
+              Crear contenido (IA)
+            </button>
+          </div>
+
+          <div v-if="modoPrincipal === 'crear'" class="flex flex-wrap gap-1.5 rounded-3xl border border-white/20 bg-slate-950/30 p-1.5">
           <button
             type="button"
             @click="seleccionarHerramienta('video_ia')"
@@ -138,6 +160,7 @@ onMounted(() => {
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
             <span>3. Bloques IA</span>
           </button>
+          </div>
         </div>
       </div>
 
@@ -181,9 +204,17 @@ onMounted(() => {
       <button type="button" @click="mensajeError = ''" class="text-rose-700 hover:text-rose-950">Cerrar</button>
     </div>
 
-    <!-- Estudio activo -->
+    <!-- Modo 1: Subir contenido ya hecho con previsualización -->
+    <EstudioSubirContenidoDirecto
+      v-if="modoPrincipal === 'subir'"
+      :areas="areasFrescas.length > 0 ? areasFrescas : areas"
+      @contenido-publicado="notificarJuegoOBloquePublicado"
+      @error="mensajeError = $event"
+    />
+
+    <!-- Modo 2: Crear contenido con IA -->
     <EstudioCapsulasVideoIa
-      v-if="herramientaActiva === 'video_ia'"
+      v-else-if="herramientaActiva === 'video_ia'"
       :areas="areasFrescas.length > 0 ? areasFrescas : areas"
       :tarjetas="todosMaterialesSubidos"
       :cargando-tarjetas="cargandoTarjetas"

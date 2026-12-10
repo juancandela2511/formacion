@@ -29,6 +29,7 @@ export type SeccionMenuFormador =
   | 'metricas_general'
   | 'chat_ia'
   | 'panel_operativo'
+  | 'configuracion_ia'
 
 const CLAVE_ALMACENAMIENTO = 'sesion_capacitacion_ia_vue'
 

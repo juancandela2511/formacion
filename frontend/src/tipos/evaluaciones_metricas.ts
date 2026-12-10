@@ -22,6 +22,128 @@ export interface ConfiguracionEvaluaciones {
   evaluacion_final_disponible: boolean
   modo_quiz_diario?: 'todos_temas_dia' | 'tema_especifico'
   material_diario_id?: number | null
+  firma_formador_base64?: string
+  nombre_formador_firma?: string
+  puntaje_minimo_aprobacion_final?: number
+}
+
+export type ModoMotorIa =
+  | 'solo_ollama'
+  | 'hibrido_ollama_respaldo'
+  | 'externa_prioritaria'
+
+export type ProveedorIaExterno = 'gemini' | 'openai_compatible'
+
+export interface ConfiguracionMotorIa {
+  modo_ia: ModoMotorIa
+  url_ollama: string
+  modelo_ollama: string
+  umbral_caracteres_ollama: number
+  proveedor_externo: ProveedorIaExterno
+  url_ia_externa: string
+  modelo_ia_externa: string
+  tiene_api_key_externa: boolean
+  api_key_enmascarada: string
+}
+
+export interface DatosActualizarConfiguracionIa {
+  modo_ia?: ModoMotorIa
+  url_ollama?: string
+  modelo_ollama?: string
+  umbral_caracteres_ollama?: number
+  proveedor_externo?: ProveedorIaExterno
+  url_ia_externa?: string
+  modelo_ia_externa?: string
+  api_key_externa?: string
+  limpiar_api_key?: boolean
+}
+
+export interface ResultadoPruebaConexionIa {
+  ollama: { activo: boolean; ms: number; mensaje: string }
+  externa: { configurada: boolean; activo: boolean; ms: number; mensaje: string }
+}
+
+export type ProcesoPlanAccion = 'Antes' | 'Durante' | 'Después'
+
+export interface ItemPlanAccionFormacion {
+  id: string
+  proceso: ProcesoPlanAccion
+  categoria: string
+  tema_curso: string
+  subtemas: string
+  duracion_valor: number
+  duracion_unidad: 'horas' | 'dias'
+  es_evaluacion: boolean
+  tema_ia_vinculado: string
+  material_pendiente: string
+}
+
+export interface PlanAccionFormacion {
+  horas_por_dia: number
+  total_horas_entrenamiento: number
+  total_dias_entrenamiento: number
+  total_dias_seguimiento: number
+  items: ItemPlanAccionFormacion[]
+}
+
+export interface QuizPublicado {
+  id: number
+  titulo: string
+  tema: string
+  material_id: number | null
+  cantidad_preguntas: number
+  min_aciertos_intento_1: number
+  min_aciertos_intento_2: number
+  min_aciertos_intento_3: number
+  es_evaluacion_final?: boolean
+  activo: boolean
+  creado_por: string
+  fecha_creacion: string
+}
+
+export interface QuizDisponibleAprendiz extends QuizPublicado {
+  intentos_realizados: number
+  intentos_autorizados: number
+  aprobado: boolean
+  bloqueado: boolean
+  puede_presentar: boolean
+  numero_proximo_intento: number | null
+  minimo_proximo_intento: number
+  ultimo_aciertos: number | null
+  ultimo_total: number | null
+  minimo_ultimo_intento: number
+  puede_habilitar_oportunidad: boolean
+  siguiente_oportunidad_habilitable: number | null
+}
+
+export interface ResultadoAprendizQuiz {
+  aprendiz_id: number
+  nombre_completo: string
+  identificador_acceso: string
+  intentos_realizados: number
+  intentos_autorizados: number
+  aprobado: boolean
+  bloqueado: boolean
+  ultimo_aciertos: number | null
+  ultimo_total: number | null
+  minimo_ultimo_intento: number
+  puede_habilitar_oportunidad: boolean
+  siguiente_oportunidad_habilitable: number | null
+  historial_intentos: Array<{
+    numero_intento: number
+    aciertos: number
+    total: number
+    minimo: number
+    aprobado: boolean
+    fecha: string
+  }>
+}
+
+export interface ReporteResultadosQuizPublicado {
+  quiz: QuizPublicado
+  total_presentaron: number
+  total_aprobados: number
+  resultados: ResultadoAprendizQuiz[]
 }
 
 export type TipoInteraccionQuiz =

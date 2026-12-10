@@ -29,6 +29,15 @@ export function normalizarMaterial(m) {
       areasAplicacion = []
     }
   }
+  let temasVinculados = Array.isArray(m.temas_vinculados) ? m.temas_vinculados : []
+  if (!temasVinculados.length && m.temas_vinculados_json) {
+    try {
+      const parsed = JSON.parse(m.temas_vinculados_json)
+      if (Array.isArray(parsed)) temasVinculados = parsed.map((t) => String(t).trim()).filter(Boolean)
+    } catch {
+      temasVinculados = []
+    }
+  }
   const palabrasStr = Array.isArray(m.palabras_clave)
     ? m.palabras_clave.join(', ')
     : String(m.palabras_clave || '')
@@ -37,6 +46,7 @@ export function normalizarMaterial(m) {
     dia_organigrama: Number(m.dia_organigrama || 1),
     es_transversal: Boolean(m.es_transversal),
     areas_aplicacion: areasAplicacion,
+    temas_vinculados: temasVinculados,
     subtema: String(m.subtema || ''),
     palabras_clave: palabrasStr,
     tipo_documento_objetivo: String(m.tipo_documento_objetivo || ''),
@@ -56,6 +66,9 @@ export async function insertarMaterialEstudio(datos) {
   const archivoBase64 = datos.archivo_base64 || ''
   const esTransversal = Boolean(datos.es_transversal)
   const areasAplicacion = Array.isArray(datos.areas_aplicacion) ? datos.areas_aplicacion : []
+  const temasVinculados = Array.isArray(datos.temas_vinculados)
+    ? Array.from(new Set(datos.temas_vinculados.map((t) => String(t).trim()).filter(Boolean)))
+    : []
   const subtema = String(datos.subtema || '').trim()
   const palabrasClaveStr = Array.isArray(datos.palabras_clave)
     ? datos.palabras_clave.map((s) => String(s).trim()).filter(Boolean).join(', ')
@@ -64,8 +77,8 @@ export async function insertarMaterialEstudio(datos) {
 
   if (estadoConexionBd.usandoPostgres) {
     const res = await ejecutarConsulta(
-      `INSERT INTO materiales_estudio (area_id, dia_organigrama, titulo_documento, tema_especifico, contenido_texto, tipo_recurso, nombre_archivo, archivo_base64, es_transversal, areas_aplicacion_json, subtema, palabras_clave, tipo_documento_objetivo)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING *`,
+      `INSERT INTO materiales_estudio (area_id, dia_organigrama, titulo_documento, tema_especifico, contenido_texto, tipo_recurso, nombre_archivo, archivo_base64, es_transversal, areas_aplicacion_json, subtema, palabras_clave, tipo_documento_objetivo, temas_vinculados_json)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
       [
         areaId,
         dia,
@@ -80,9 +93,14 @@ export async function insertarMaterialEstudio(datos) {
         subtema,
         palabrasClaveStr,
         tipoDocObjetivo,
+        JSON.stringify(temasVinculados),
       ],
     )
-    return { ...res.rows[0], areas_aplicacion: areasAplicacion }
+    return {
+      ...res.rows[0],
+      areas_aplicacion: areasAplicacion,
+      temas_vinculados: temasVinculados,
+    }
   }
 
   const nuevo = {
@@ -97,6 +115,7 @@ export async function insertarMaterialEstudio(datos) {
     archivo_base64: archivoBase64,
     es_transversal: esTransversal,
     areas_aplicacion: areasAplicacion,
+    temas_vinculados: temasVinculados,
     subtema,
     palabras_clave: palabrasClaveStr,
     tipo_documento_objetivo: tipoDocObjetivo,

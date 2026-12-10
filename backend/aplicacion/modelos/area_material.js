@@ -33,6 +33,20 @@ export {
   obtenerConfiguracionEvaluaciones,
 } from './materiales/bloques_videos_repositorio.js'
 export {
+  guardarConfiguracionIa,
+  obtenerConfiguracionIa,
+} from './materiales/configuracion_ia_repositorio.js'
+export {
+  crearTemaConocimiento,
+  eliminarTemaConocimientoPorId,
+  listarTemasConocimiento,
+} from './materiales/temas_repositorio.js'
+export {
+  guardarPlanAccionFormacion,
+  obtenerPlanAccionFormacion,
+  restaurarPlanAccionDefecto,
+} from './materiales/plan_accion_repositorio.js'
+export {
   eliminarNotificacionPorClave,
   eliminarPublicacionMuroPorId,
   insertarEventoNotificacion,
@@ -46,6 +60,7 @@ export {
   registrarConfirmacionLectura,
 } from './materiales/lecturas_notificaciones_repositorio.js'
 export {
+  eliminarInformeCierreEspana,
   eliminarSolicitudPersonal,
   guardarInformeCierreEspana,
   insertarObservacionFormador,

@@ -111,9 +111,6 @@ Aquí pintamos el simulador de correo, la zona de arrastrar y soltar o el caso t
         <span class="rounded-full bg-[#26287A] px-4 py-1.5 text-white shadow-sm">
           Pregunta {{ numeroActual }} de {{ totalPreguntas }}
         </span>
-        <span class="rounded-full bg-indigo-50 px-3.5 py-1.5 text-[#26287A]">
-          {{ pregunta.nombre_area }}
-        </span>
         <span class="rounded-full bg-amber-100 px-3.5 py-1.5 text-amber-900">
           {{ pregunta.habilidad_evaluada }}
         </span>

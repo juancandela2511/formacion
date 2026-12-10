@@ -37,6 +37,12 @@ ALTER TABLE sesiones_quiz
 ALTER TABLE sesiones_quiz
   ADD COLUMN IF NOT EXISTS alertas_camara INTEGER NOT NULL DEFAULT 0;
 
+ALTER TABLE sesiones_quiz
+  ADD COLUMN IF NOT EXISTS quiz_publicado_id INTEGER;
+
+ALTER TABLE sesiones_quiz
+  ADD COLUMN IF NOT EXISTS numero_intento INTEGER NOT NULL DEFAULT 1;
+
 CREATE TABLE IF NOT EXISTS preguntas_respondidas (
   id SERIAL PRIMARY KEY,
   sesion_id INTEGER NOT NULL REFERENCES sesiones_quiz(id) ON DELETE CASCADE,

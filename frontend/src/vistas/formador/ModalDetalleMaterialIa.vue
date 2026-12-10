@@ -84,11 +84,10 @@ Renderiza cabecera corporativa, resumen analítico IA, visor PDF/imagen y texto 
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
             <span class="rounded-full bg-white/15 px-3 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-200">
-              Base de Conocimiento IA · Chat &amp; Creador de Juegos
+              Base de Conocimiento IA · Evaluaciones &amp; Chat IA
             </span>
             <span class="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold text-indigo-100">
-              {{ material.es_transversal ? 'General' : (material.nombre_area || 'General') }}
-              · {{ Number(material.dia_organigrama || 0) > 0 ? `Día ${material.dia_organigrama}` : 'Sin día' }}
+              Tema: {{ material.tema_especifico || 'Sin tema' }}
             </span>
           </div>
           <h3 class="mt-2 text-lg font-black leading-snug">{{ material.titulo_documento }}</h3>

@@ -20,7 +20,10 @@ import { clienteApi } from '../../servicios/cliente_api'
 import { extraerTextoPdfCompletoConPdfJs } from '../../servicios/extractor_pdf_web'
 import type { MaterialEstudio, TipoRecursoEstudio } from '../../tipos/modelos'
 
-export type MaterialConArea = MaterialEstudio & { nombre_area?: string }
+export type MaterialConArea = MaterialEstudio & {
+  nombre_area?: string
+  temas_vinculados?: string[]
+}
 
 export interface AnalisisIaMaterial {
   palabras: number
@@ -106,8 +109,154 @@ export function crearBlobUrlDesdeBase64Pdf(dataUrl: string): { url: string; esBl
 
 // [BLOQUE 4 - TRANSCRIPCIÓN Y AUTOCOMPLETADO UNIVERSAL DE ARCHIVOS]:
 // Lee PDF, Word, PowerPoint, Excel, Imagen o TXT y transcribe el 100% del contenido.
+function esLineaRuidoCuestionario(linea = ''): boolean {
+  const l = String(linea || '').replace(/^\|+\s*/, '').trim()
+  if (!l) return true
+  if (/^[_.\-=]{4,}$/.test(l)) return true
+  if (
+    /^(fecha|nombre|apellidos|c[oó]d\.?|c[oó]digo|organizaci[oó]n|presencial|virtual|modalidad|n[oº°]\.?\s*\d*|versi[oó]n|p[aá]gina\s*\d+|firma|documento|c[eé]dula|dni|cargo|evaluador|formador)\s*:?\s*[_\s\d\-/.]*$/i.test(
+      l,
+    )
+  ) {
+    return true
+  }
+  if (/^\[p[aá]gina\s*\d+\]$/i.test(l)) return true
+  return false
+}
+
+export function organizarTextoCuestionarioWeb(textoCrudo: string): string {
+  const lineasCrudas = String(textoCrudo || '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length > 0 && !esLineaRuidoCuestionario(l))
+
+  if (lineasCrudas.length === 0) return ''
+
+  const esOpcionExplicita = (l: string): boolean => /^[a-e][\)\.\-:]\s+\S/i.test(l)
+  const esLineaRespuesta = (l: string): boolean =>
+    /^(respuesta|correcta|clave|soluci[oó]n)\s*:/i.test(l)
+  const esNumeroPregunta = (l: string): boolean =>
+    /^(?:pregunta\s*|p\s*)?\d{1,3}[\)\.\-:]\s+\S/i.test(l)
+  const tieneInterrogacion = (l: string): boolean =>
+    /[¿?]/.test(l) && l.length >= 12 && !esOpcionExplicita(l)
+  const esEnunciadoDosPuntos = (l: string): boolean =>
+    l.endsWith(':') && l.length >= 22 && !esOpcionExplicita(l) && !esLineaRespuesta(l)
+
+  const esPreguntaExplicita = (l: string): boolean =>
+    esNumeroPregunta(l) || tieneInterrogacion(l) || esEnunciadoDosPuntos(l)
+
+  const totalPreguntas = lineasCrudas.filter(esPreguntaExplicita).length
+  const totalOpciones = lineasCrudas.filter(esOpcionExplicita).length
+
+  if (totalPreguntas < 2 && totalOpciones < 4) {
+    return lineasCrudas.join('\n').trim()
+  }
+
+  const extraerMarcaWeb = (texto: string): { texto: string; marcada: boolean } => {
+    let limpio = String(texto || '').trim()
+    let marcada = false
+    if (/\[CORRECTA\]/i.test(limpio)) {
+      marcada = true
+      limpio = limpio.replace(/\s*\[CORRECTA\]\s*/gi, ' ').trim()
+    }
+    if (/(?:^\s*[\*✓✔✅]\s*|\s*[\*✓✔✅]\s*$|\(\s*correcta\s*\)|\[\s*x\s*\])/i.test(limpio)) {
+      marcada = true
+      limpio = limpio
+        .replace(/^\s*[\*✓✔✅]\s*/g, '')
+        .replace(/\s*[\*✓✔✅]\s*$/g, '')
+        .replace(/\s*\(\s*correcta\s*\)\s*/gi, ' ')
+        .replace(/\s*\[\s*x\s*\]\s*/gi, ' ')
+        .trim()
+    }
+    return { texto: limpio.replace(/\s+/g, ' ').trim(), marcada }
+  }
+
+  const bloques: string[] = []
+  const encabezadoPrevio: string[] = []
+  let numPregunta = 0
+  let opcionesActuales: Array<{ texto: string; marcada: boolean }> = []
+  let respuestaActual = ''
+  let enunciadoActual = ''
+
+  const cerrarBloque = (): void => {
+    if (!enunciadoActual) return
+    const lineasBloque = [`${numPregunta}. ${enunciadoActual}`]
+    const totalMarcadas = opcionesActuales.filter((o) => o.marcada).length
+    const usarMarca = totalMarcadas > 0 && totalMarcadas < opcionesActuales.length
+    opcionesActuales.forEach((opt, idx) => {
+      const letra = String.fromCharCode(97 + (idx % 26))
+      const sufijo = usarMarca && opt.marcada ? ' [CORRECTA]' : ''
+      lineasBloque.push(`${letra}. ${opt.texto}${sufijo}`)
+    })
+    if (respuestaActual) lineasBloque.push(respuestaActual)
+    bloques.push(lineasBloque.join('\n'))
+    enunciadoActual = ''
+    opcionesActuales = []
+    respuestaActual = ''
+  }
+
+  const iniciarNuevaPregunta = (linea: string): void => {
+    cerrarBloque()
+    numPregunta += 1
+    enunciadoActual = linea
+      .replace(/\s*\[CORRECTA\]\s*/gi, '')
+      .replace(/^(?:pregunta\s*|p\s*)?\d{1,3}[\)\.\-:]\s*/i, '')
+      .trim()
+  }
+
+  for (const linea of lineasCrudas) {
+    if (/^cuestionario\b/i.test(linea) && linea.length < 90) continue
+
+    if (esPreguntaExplicita(linea)) {
+      iniciarNuevaPregunta(linea)
+      continue
+    }
+
+    if (!enunciadoActual) {
+      encabezadoPrevio.push(linea)
+      continue
+    }
+
+    if (esLineaRespuesta(linea)) {
+      respuestaActual = linea
+      continue
+    }
+
+    if (esOpcionExplicita(linea)) {
+      const { texto, marcada } = extraerMarcaWeb(linea)
+      opcionesActuales.push({
+        texto: texto.replace(/^[a-e][\)\.\-:]\s*/i, '').trim(),
+        marcada,
+      })
+      continue
+    }
+
+    if (opcionesActuales.length >= 4) {
+      iniciarNuevaPregunta(linea)
+      continue
+    }
+
+    opcionesActuales.push(extraerMarcaWeb(linea))
+  }
+  cerrarBloque()
+
+  if (bloques.length < 2) {
+    return lineasCrudas.join('\n')
+  }
+  return [...encabezadoPrevio, ...bloques].join('\n\n')
+}
+
+export function contarPreguntasDetectadas(texto: string): number {
+  const limpio = String(texto || '')
+  if (!limpio.trim()) return 0
+  const porSigno = (limpio.match(/¿[^?]{8,}\?/g) || []).length
+  const porNumeracion = (limpio.match(/(?:^|\n)\s*(?:pregunta\s*)?\d{1,3}[\)\.\-:]\s+\S/gi) || []).length
+  return Math.max(porSigno, porNumeracion)
+}
+
 export async function procesarArchivoUniversalIa(
   archivo: File,
+  onProgreso?: (mensaje: string) => void,
 ): Promise<ResultadoProcesamientoArchivoIa> {
   const nombreLower = archivo.name.toLowerCase()
   const esPdf = archivo.type === 'application/pdf' || nombreLower.endsWith('.pdf')
@@ -135,14 +284,33 @@ export async function procesarArchivoUniversalIa(
   let textoDetectado = ''
   let avisoBackend = ''
   let totalPaginasPdf = 0
+  let paginasOcrPdf = 0
 
   if (esPdf) {
     try {
+      onProgreso?.('Escaneando páginas del PDF...')
       const bufferPdf = await archivo.arrayBuffer()
-      const resPdfJs = await extraerTextoPdfCompletoConPdfJs(bufferPdf)
+      const resPdfJs = await extraerTextoPdfCompletoConPdfJs(bufferPdf, {
+        onProgreso: (pag, total, esOcr) => {
+          onProgreso?.(
+            esOcr
+              ? `Escaneando imagen (OCR) página ${pag} de ${total}...`
+              : `Escaneando página ${pag} de ${total}...`,
+          )
+        },
+        transcribirPaginaOcr: async (imagenDataUrl, pag) => {
+          const respOcr = await clienteApi.extraerTextoArchivo({
+            archivo_base64: imagenDataUrl,
+            nombre_archivo: `pagina_${pag}.jpg`,
+            tipo_mime: 'image/jpeg',
+          })
+          return String(respOcr?.texto || '').trim()
+        },
+      })
       if (resPdfJs.texto.length >= 10) {
         textoDetectado = resPdfJs.texto
         totalPaginasPdf = resPdfJs.paginas
+        paginasOcrPdf = resPdfJs.paginasOcr
       }
     } catch {
       // El backend toma el relevo si PDF.js no está disponible
@@ -151,6 +319,7 @@ export async function procesarArchivoUniversalIa(
 
   if (textoDetectado.length < 15 && base64Archivo) {
     try {
+      onProgreso?.('Transcribiendo contenido completo del archivo...')
       const resp = await clienteApi.extraerTextoArchivo({
         archivo_base64: base64Archivo,
         nombre_archivo: archivo.name,
@@ -164,8 +333,11 @@ export async function procesarArchivoUniversalIa(
   }
 
   if (textoDetectado.length < 15 && esTextoPlano) {
-    const sliceTxt = archivo.slice(0, 250_000)
-    textoDetectado = (await sliceTxt.text()).replace(/\u0000/g, '').trim()
+    textoDetectado = (await archivo.text()).replace(/\u0000/g, '').trim()
+  }
+
+  if (textoDetectado.length >= 15) {
+    textoDetectado = organizarTextoCuestionarioWeb(textoDetectado)
   }
 
   const nombreLimpio = archivo.name
@@ -177,36 +349,45 @@ export async function procesarArchivoUniversalIa(
   const lineas = textoDetectado
     .split(/[\r\n]+/)
     .map((l) => l.replace(/\s+/g, ' ').trim())
-    .filter((l) => l.length >= 4)
+    .filter((l) => l.length >= 4 && !/^[a-e][\)\.\-:]\s+/i.test(l))
 
   const primeraLinea = lineas[0] || ''
   const segundaLinea = lineas[1] || ''
+  const esCuestionario = contarPreguntasDetectadas(textoDetectado) >= 2
   const tituloSugerido = (nombreLimpio || primeraLinea || 'Documento IA').slice(0, 120)
   const temaSugerido = (
-    primeraLinea && primeraLinea.length <= 120 ? primeraLinea : nombreLimpio || 'Conocimiento general IA'
+    esCuestionario
+      ? nombreLimpio || 'Base de Preguntas'
+      : primeraLinea && primeraLinea.length <= 120
+        ? primeraLinea
+        : nombreLimpio || 'Conocimiento general IA'
   ).slice(0, 140)
   const subtemaSugerido = (
-    segundaLinea && segundaLinea.length <= 140
-      ? segundaLinea
-      : tipoRecurso === 'pdf'
-        ? `Documento PDF: ${nombreLimpio}`
-        : tipoRecurso === 'imagen'
-          ? `Referencia visual: ${nombreLimpio}`
-          : `Detalle operativo de ${nombreLimpio}`
+    esCuestionario
+      ? `Cuestionario (${contarPreguntasDetectadas(textoDetectado)} preguntas)`
+      : segundaLinea && segundaLinea.length <= 140
+        ? segundaLinea
+        : tipoRecurso === 'pdf'
+          ? `Documento PDF: ${nombreLimpio}`
+          : tipoRecurso === 'imagen'
+            ? `Referencia visual: ${nombreLimpio}`
+            : `Detalle operativo de ${nombreLimpio}`
   ).slice(0, 140)
 
   const claves = extraerPalabrasClaveTexto(textoDetectado, nombreLimpio)
   const contenidoExtraido =
     textoDetectado.trim().length >= 5
-      ? textoDetectado.trim().slice(0, 80000)
+      ? textoDetectado.trim().slice(0, 500000)
       : tipoRecurso === 'imagen'
-        ? `Recurso visual "${nombreLimpio}" cargado como referencia para la IA de chat y creación de juegos.`
-        : `Documento "${nombreLimpio}" cargado como base de conocimiento para la IA de chat y creación de juegos.`
+        ? `Recurso visual "${nombreLimpio}" cargado como referencia para la IA de chat y evaluaciones.`
+        : `Documento "${nombreLimpio}" cargado como base de conocimiento para la IA de chat y evaluaciones.`
+
+  const totalPreguntasDetectadas = contarPreguntasDetectadas(contenidoExtraido)
 
   let mensajeExito = ''
   if (textoDetectado.length >= 20) {
     const etiquetaFormato = esPdf
-      ? `PDF (${totalPaginasPdf > 0 ? `${totalPaginasPdf} pág.` : 'completo'})`
+      ? `PDF (${totalPaginasPdf > 0 ? `${totalPaginasPdf} pág.` : 'completo'}${paginasOcrPdf > 0 ? `, ${paginasOcrPdf} por OCR` : ''})`
       : esOfficeModerno
         ? nombreLower.endsWith('.pptx')
           ? 'PowerPoint'
@@ -216,7 +397,11 @@ export async function procesarArchivoUniversalIa(
         : esImagen
           ? 'Imagen (transcrita por IA Visión)'
           : 'Archivo'
-    mensajeExito = `${etiquetaFormato} transcrito por completo (${textoDetectado.length} caracteres): toda la información se cargó en la tarjeta.`
+    const sufijoPreguntas =
+      totalPreguntasDetectadas > 0
+        ? ` · ${totalPreguntasDetectadas} preguntas detectadas`
+        : ''
+    mensajeExito = `${etiquetaFormato} escaneado por completo (${contenidoExtraido.length.toLocaleString('es-CO')} caracteres${sufijoPreguntas}): toda la información pasó a las casillas.`
   } else if (avisoBackend && !mensajeError) {
     mensajeError = avisoBackend
   } else if (!mensajeError) {

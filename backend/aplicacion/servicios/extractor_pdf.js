@@ -73,7 +73,7 @@ export function extraerTextoDePdfBuffer(bufferPdf) {
     }
   }
 
-  return unicas.join('\n').trim().slice(0, 80000)
+  return unicas.join('\n').trim().slice(0, 500000)
 }
 
 export function extraerTextoDePdfBase64(base64ODataUrl = '') {

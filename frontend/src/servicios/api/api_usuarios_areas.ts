@@ -161,6 +161,7 @@ export const apiUsuariosAreas = {
     archivo_base64?: string
     es_transversal?: boolean
     areas_aplicacion?: string[]
+    temas_vinculados?: string[]
     subtema?: string
     palabras_clave?: string
     tipo_documento_objetivo?: string

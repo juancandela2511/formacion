@@ -15,6 +15,7 @@
 import { apiContenidosIa } from './api/api_contenidos_ia'
 import { apiEvaluacionesMetricas } from './api/api_evaluaciones_metricas'
 import { apiNotificaciones } from './api/api_notificaciones'
+import { apiProgresoLms } from './api/api_progreso_lms'
 import { apiUsuariosAreas } from './api/api_usuarios_areas'
 
 // [BLOQUE 2 - COMPOSICIÓN Y EXPORTACIÓN DEL CLIENTE API UNIFICADO]:
@@ -23,6 +24,7 @@ export const clienteApi = {
   ...apiContenidosIa,
   ...apiEvaluacionesMetricas,
   ...apiNotificaciones,
+  ...apiProgresoLms,
 }
 
 export default clienteApi

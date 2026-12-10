@@ -2,12 +2,14 @@
 // MAPA DEL ARCHIVO: frontend/src/servicios/extractor_pdf_web.ts
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Carga dinámicamente PDF.js de Mozilla en el navegador y extrae el contenido
-//   textual de todas las páginas de cualquier PDF preservando columnas y tarjetas.
+//   Carga dinámicamente PDF.js de Mozilla en el navegador y escanea TODAS las
+//   páginas de cualquier PDF (hasta 500.000 caracteres): extrae la capa de texto
+//   preservando columnas y, si alguna página es imagen escaneada sin texto, la
+//   renderiza a canvas y la transcribe automáticamente vía OCR con IA Visión.
 //
 // ¿Con qué otros archivos se conecta?
 //   - Delega la segmentación espacial 2D a: `./pdf/reconstructor_bloques_pdf.ts`.
-//   - Consumido por: `../vistas/formador/GestorMaterialCerebroIa.vue`.
+//   - Consumido por: `../vistas/formador/utilidades_material_ia.ts`.
 // ==============================================================================
 
 import {
@@ -15,22 +17,37 @@ import {
   type PdfJsTextItem,
 } from './pdf/reconstructor_bloques_pdf'
 
+interface PdfJsPage {
+  getViewport: (opts: { scale: number }) => { width: number; height: number }
+  getTextContent: () => Promise<{ items: PdfJsTextItem[] }>
+  render?: (opts: {
+    canvasContext: CanvasRenderingContext2D
+    viewport: { width: number; height: number }
+  }) => { promise: Promise<void> }
+}
+
 interface PdfJsLib {
   GlobalWorkerOptions: { workerSrc: string }
   getDocument: (src: { data: Uint8Array; useWorkerFetch?: boolean }) => {
     promise: Promise<{
       numPages: number
-      getPage: (num: number) => Promise<{
-        getViewport: (opts: { scale: number }) => { width: number; height: number }
-        getTextContent: () => Promise<{ items: PdfJsTextItem[] }>
-      }>
+      getPage: (num: number) => Promise<PdfJsPage>
     }>
   }
 }
 
+export interface OpcionesEscaneoPdf {
+  onProgreso?: (paginaActual: number, totalPaginas: number, modoOcr: boolean) => void
+  transcribirPaginaOcr?: (
+    imagenDataUrl: string,
+    paginaActual: number,
+    totalPaginas: number,
+  ) => Promise<string>
+}
+
+const MAX_CARACTERES_PDF_WEB = 500000
 let promesaPdfJs: Promise<PdfJsLib | null> | null = null
 
-// Inyecta un script externo en el documento si no existe previamente.
 function cargarScriptExterno(url: string): Promise<boolean> {
   return new Promise((resolver) => {
     const existente = document.querySelector(`script[src="${url}"]`)
@@ -47,7 +64,6 @@ function cargarScriptExterno(url: string): Promise<boolean> {
   })
 }
 
-// Carga y cachea la librería PDF.js desde CDNs oficiales con respaldo automático.
 async function obtenerPdfJs(): Promise<PdfJsLib | null> {
   const win = window as unknown as { pdfjsLib?: PdfJsLib }
   if (win.pdfjsLib) return win.pdfjsLib
@@ -79,19 +95,37 @@ async function obtenerPdfJs(): Promise<PdfJsLib | null> {
   return promesaPdfJs
 }
 
-// Extrae y reconstruye el texto completo de todas las páginas de un buffer PDF.
+async function renderizarPaginaComoJpeg(pagina: PdfJsPage): Promise<string> {
+  if (typeof pagina.render !== 'function') return ''
+  const viewport = pagina.getViewport({ scale: 1.75 })
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.floor(viewport.width))
+  canvas.height = Math.max(1, Math.floor(viewport.height))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return ''
+  await pagina.render({ canvasContext: ctx, viewport }).promise
+  return canvas.toDataURL('image/jpeg', 0.85)
+}
+
+/**
+ * Escanea TODAS las páginas de un PDF. Si una página no tiene texto seleccionable
+ * (escaneada como imagen), la renderiza y la transcribe vía OCR automáticamente.
+ */
 export async function extraerTextoPdfCompletoConPdfJs(
   datos: ArrayBuffer | Uint8Array,
-): Promise<{ texto: string; paginas: number }> {
+  opciones?: OpcionesEscaneoPdf,
+): Promise<{ texto: string; paginas: number; paginasOcr: number }> {
   const pdfjs = await obtenerPdfJs()
-  if (!pdfjs) return { texto: '', paginas: 0 }
+  if (!pdfjs) return { texto: '', paginas: 0, paginasOcr: 0 }
 
   const bytes = datos instanceof Uint8Array ? datos : new Uint8Array(datos)
   const doc = await pdfjs.getDocument({ data: bytes }).promise
   const totalPaginas = doc.numPages || 0
   const textosPaginas: string[] = []
+  let paginasOcr = 0
 
   for (let numPag = 1; numPag <= totalPaginas; numPag += 1) {
+    opciones?.onProgreso?.(numPag, totalPaginas, false)
     const pagina = await doc.getPage(numPag)
     const viewport = pagina.getViewport({ scale: 1 })
     const contenido = await pagina.getTextContent()
@@ -99,18 +133,35 @@ export async function extraerTextoPdfCompletoConPdfJs(
       contenido.items || [],
       viewport?.width || 600,
     )
+    let textoPagina = bloquesPagina.join('\n\n').trim()
 
-    if (bloquesPagina.length > 0) {
+    // Si la página parece escaneada (sin texto seleccionable), ejecutar OCR con IA Visión
+    if (textoPagina.length < 30 && opciones?.transcribirPaginaOcr) {
+      opciones.onProgreso?.(numPag, totalPaginas, true)
+      try {
+        const imagenDataUrl = await renderizarPaginaComoJpeg(pagina)
+        if (imagenDataUrl) {
+          const ocrTexto = await opciones.transcribirPaginaOcr(imagenDataUrl, numPag, totalPaginas)
+          if (ocrTexto && ocrTexto.trim().length > textoPagina.length) {
+            textoPagina = ocrTexto.trim()
+            paginasOcr += 1
+          }
+        }
+      } catch {
+        // Si OCR falla en esta página, continuar con las siguientes
+      }
+    }
+
+    if (textoPagina.length > 0) {
       textosPaginas.push(
-        totalPaginas > 1
-          ? `[Página ${numPag}]\n${bloquesPagina.join('\n\n')}`
-          : bloquesPagina.join('\n\n'),
+        totalPaginas > 1 ? `[Página ${numPag}]\n${textoPagina}` : textoPagina,
       )
     }
   }
 
   return {
-    texto: textosPaginas.join('\n\n').trim().slice(0, 80000),
+    texto: textosPaginas.join('\n\n').trim().slice(0, MAX_CARACTERES_PDF_WEB),
     paginas: totalPaginas,
+    paginasOcr,
   }
 }

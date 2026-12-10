@@ -18,6 +18,7 @@ import {
   listarTodasLasObservaciones,
 } from '../modelos/area_material.js'
 import {
+  listarQuicesPublicados,
   listarTodasLasRespuestasRespondidas,
   listarTodasLasSesionesQuiz,
 } from '../modelos/evaluacion.js'
@@ -44,14 +45,21 @@ import { construirReporteMetricasAprendiz } from './motor_metricas.js'
 
 // [BLOQUE 1 - ORQUESTACIÓN SIN CONSULTAS N+1 DE ANALÍTICA SENIOR]:
 export async function construirAnaliticaSeniorCompleta(opciones = {}) {
-  const [usuarios, areas, todasRespuestasCrudas, todasSesiones, todasObservaciones] =
-    await Promise.all([
-      listarTodosLosUsuarios(),
-      listarAreasConMateriales(),
-      listarTodasLasRespuestasRespondidas(),
-      listarTodasLasSesionesQuiz(),
-      listarTodasLasObservaciones(),
-    ])
+  const [
+    usuarios,
+    areas,
+    todasRespuestasCrudas,
+    todasSesiones,
+    todasObservaciones,
+    quicesPublicados,
+  ] = await Promise.all([
+    listarTodosLosUsuarios(),
+    listarAreasConMateriales({ incluirBase64: false }),
+    listarTodasLasRespuestasRespondidas(),
+    listarTodasLasSesionesQuiz(),
+    listarTodasLasObservaciones(),
+    listarQuicesPublicados().catch(() => []),
+  ])
 
   const incluirDiarios = opciones.incluirDiarios !== false
   const aprendices = usuarios.filter(
@@ -61,13 +69,11 @@ export async function construirAnaliticaSeniorCompleta(opciones = {}) {
     aprendices.map((u) => [Number(u.id), Boolean(u.tomar_en_cuenta_quiz_diario)]),
   )
 
+  // Si incluirDiarios es true -> Quices Diarios + Evaluación Final.
+  // Si incluirDiarios es false -> estrictamente SOLO Evaluación Final.
   const todasRespuestas = incluirDiarios
     ? todasRespuestasCrudas
-    : todasRespuestasCrudas.filter(
-        (r) =>
-          Boolean(r.es_evaluacion_final) ||
-          Boolean(mapaTomarQuizDiario.get(Number(r.aprendiz_id))),
-      )
+    : todasRespuestasCrudas.filter((r) => Boolean(r.es_evaluacion_final))
 
   const reportesIndividuales = await Promise.all(
     aprendices.map((ap) =>
@@ -138,10 +144,141 @@ export async function construirAnaliticaSeniorCompleta(opciones = {}) {
     rendimientoPor12Dias, rendimientoComponentesEliminatorios, conclusionesIndividuales, rendimientoPorModalidad,
   })
 
+  const clasificarCalidadNota = (porcentaje) => {
+    if (porcentaje >= 85) return 'Excelente'
+    if (porcentaje >= 70) return 'Bueno'
+    if (porcentaje >= 55) return 'Regular'
+    return 'Bajo'
+  }
+
+  const mapaSesiones = new Map(todasSesiones.map((s) => [Number(s.id), s]))
+  const mapaQuicesPub = new Map(quicesPublicados.map((q) => [Number(q.id), q]))
+
+  // 1. Buenas vs Malas por cada Quiz
+  const accQuiz = new Map()
+  for (const r of todasRespuestas) {
+    const sesion = mapaSesiones.get(Number(r.sesion_id))
+    const quizPub = sesion?.quiz_publicado_id
+      ? mapaQuicesPub.get(Number(sesion.quiz_publicado_id))
+      : null
+    const clave = quizPub
+      ? `pub-${quizPub.id}`
+      : r.es_evaluacion_final
+        ? 'eval-final'
+        : `tema-${String(r.habilidad_evaluada || 'General').toLowerCase()}`
+    const titulo = quizPub
+      ? quizPub.titulo
+      : r.es_evaluacion_final
+        ? 'Evaluación Final Oficial'
+        : `Quiz · ${r.habilidad_evaluada || 'General'}`
+    const tema = quizPub?.tema || r.habilidad_evaluada || 'General'
+
+    if (!accQuiz.has(clave)) {
+      accQuiz.set(clave, { clave, titulo, tema, buenas: 0, malas: 0, total: 0 })
+    }
+    const g = accQuiz.get(clave)
+    g.total += 1
+    if (r.es_correcta) g.buenas += 1
+    else g.malas += 1
+  }
+  const metricasPorQuiz = Array.from(accQuiz.values())
+    .map((g) => {
+      const pct = g.total > 0 ? Number(((g.buenas / g.total) * 100).toFixed(1)) : 0
+      return {
+        ...g,
+        porcentaje: pct,
+        nota_sobre_5: Number(((pct / 100) * 5).toFixed(2)),
+        calidad: clasificarCalidadNota(pct),
+      }
+    })
+    .sort((a, b) => b.total - a.total)
+
+  // 2. Rendimiento por Día (fecha) con Calidad de Nota
+  const accDia = new Map()
+  for (const r of todasRespuestas) {
+    const fechaRaw = r.fecha_respuesta || mapaSesiones.get(Number(r.sesion_id))?.fecha_creacion
+    const fechaIso = fechaRaw ? new Date(fechaRaw).toISOString().slice(0, 10) : 'Sin fecha'
+    if (!accDia.has(fechaIso)) {
+      accDia.set(fechaIso, { fecha: fechaIso, buenas: 0, malas: 0, total: 0 })
+    }
+    const d = accDia.get(fechaIso)
+    d.total += 1
+    if (r.es_correcta) d.buenas += 1
+    else d.malas += 1
+  }
+  const metricasPorDia = Array.from(accDia.values())
+    .sort((a, b) => a.fecha.localeCompare(b.fecha))
+    .map((d) => {
+      const pct = d.total > 0 ? Number(((d.buenas / d.total) * 100).toFixed(1)) : 0
+      return {
+        ...d,
+        porcentaje: pct,
+        nota_sobre_5: Number(((pct / 100) * 5).toFixed(2)),
+        calidad: clasificarCalidadNota(pct),
+      }
+    })
+
+  // 3. Comparativa de todos los aprendices
+  const comparativaAprendices = aprendices
+    .map((u) => {
+      const respU = todasRespuestas.filter((r) => Number(r.aprendiz_id) === Number(u.id))
+      const buenas = respU.filter((r) => r.es_correcta).length
+      const malas = respU.length - buenas
+      const pct = respU.length > 0 ? Number(((buenas / respU.length) * 100).toFixed(1)) : 0
+      return {
+        aprendiz_id: Number(u.id),
+        nombre_completo: u.nombre_completo,
+        identificador_acceso: u.identificador_acceso,
+        buenas,
+        malas,
+        total: respU.length,
+        porcentaje: pct,
+        nota_sobre_5: Number(((pct / 100) * 5).toFixed(2)),
+        calidad: respU.length > 0 ? clasificarCalidadNota(pct) : 'Sin evaluar',
+      }
+    })
+    .sort((a, b) => b.porcentaje - a.porcentaje || b.buenas - a.buenas)
+
+  // 4. Temas a reforzar más (ordenados por mayor tasa de fallos)
+  const accTema = new Map()
+  for (const r of todasRespuestas) {
+    const sesion = mapaSesiones.get(Number(r.sesion_id))
+    const quizPub = sesion?.quiz_publicado_id
+      ? mapaQuicesPub.get(Number(sesion.quiz_publicado_id))
+      : null
+    const temaNombre = String(quizPub?.tema || r.habilidad_evaluada || 'General').trim()
+    const clave = temaNombre.toLowerCase()
+    if (!accTema.has(clave)) {
+      accTema.set(clave, { tema: temaNombre, buenas: 0, malas: 0, total: 0 })
+    }
+    const t = accTema.get(clave)
+    t.total += 1
+    if (r.es_correcta) t.buenas += 1
+    else t.malas += 1
+  }
+  const refuerzoPorTema = Array.from(accTema.values())
+    .map((t) => {
+      const tasaFallo = t.total > 0 ? Number(((t.malas / t.total) * 100).toFixed(1)) : 0
+      const pctAcierto = Number((100 - tasaFallo).toFixed(1))
+      const prioridad =
+        tasaFallo >= 45 ? 'Reforzar Urgente' : tasaFallo >= 25 ? 'Reforzar' : 'Dominado'
+      return {
+        ...t,
+        tasa_fallo: tasaFallo,
+        porcentaje_acierto: pctAcierto,
+        prioridad,
+      }
+    })
+    .sort((a, b) => b.tasa_fallo - a.tasa_fallo || b.malas - a.malas)
+
   return {
     fecha_corte: new Date().toISOString(),
     modo_incluir_diarios: incluirDiarios,
     total_respuestas_crudas: todasRespuestasCrudas.length,
+    metricas_por_quiz: metricasPorQuiz,
+    metricas_por_dia: metricasPorDia,
+    comparativa_aprendices: comparativaAprendices,
+    refuerzo_por_tema: refuerzoPorTema,
     kpis_estadisticos: {
       total_aprendices: totalAprendices,
       aprendices_evaluados: totalAprendicesEvaluados,

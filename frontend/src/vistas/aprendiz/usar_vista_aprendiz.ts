@@ -14,7 +14,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { usarSesionUsuario } from '../../estados/sesion_usuario'
 import { clienteApi } from '../../servicios/cliente_api'
-import type { PreguntaQuiz, ReporteMetricasAprendiz } from '../../tipos/modelos'
+import type {
+  PreguntaQuiz,
+  QuizDisponibleAprendiz,
+  ReporteMetricasAprendiz,
+} from '../../tipos/modelos'
 import { usarProteccionFocoQuiz } from './usar_proteccion_foco_quiz'
 
 export type PestanaAprendiz =
@@ -58,6 +62,7 @@ export function usarVistaAprendiz() {
   const generandoQuiz = ref(false)
   const enviandoRespuesta = ref(false)
   const reporteMiAvance = ref<ReporteMetricasAprendiz | null>(null)
+  const quicesDisponibles = ref<QuizDisponibleAprendiz[]>([])
   const mensajeError = ref('')
   const mensajeAscensoColaborador = ref('')
   const mensajeReinicioPorFoco = ref('')
@@ -130,11 +135,13 @@ export function usarVistaAprendiz() {
   async function cargarMisMetricas(): Promise<void> {
     if (!usuarioActual.value) return
     try {
-      const [rep, cfgEval] = await Promise.all([
+      const [rep, cfgEval, listaQuices] = await Promise.all([
         clienteApi.obtenerMetricasAprendiz(usuarioActual.value.id),
         clienteApi.obtenerConfiguracionEvaluaciones(),
+        clienteApi.listarQuicesDisponiblesAprendiz(usuarioActual.value.id).catch(() => []),
       ])
       reporteMiAvance.value = rep
+      quicesDisponibles.value = Array.isArray(listaQuices) ? listaQuices : []
       cantidadElegida.value = cfgEval.preguntas_por_quiz_diario
       evaluacionesDiariasActivas.value = cfgEval.evaluaciones_diarias_activas
       diasHabilitadosFormador.value =
@@ -146,8 +153,11 @@ export function usarVistaAprendiz() {
     }
   }
 
-  // Solicita pantalla completa y genera un Quiz Diario o la Evaluación Final adaptativa.
-  async function iniciarQuiz(esFinal: boolean): Promise<void> {
+  // Solicita pantalla completa y genera un Quiz Publicado o la Evaluación Final.
+  async function iniciarQuiz(
+    esFinal: boolean,
+    quizPublicado?: QuizDisponibleAprendiz,
+  ): Promise<void> {
     if (!usuarioActual.value) return
     mensajeError.value = ''
     mensajeReinicioPorFoco.value = ''
@@ -157,12 +167,23 @@ export function usarVistaAprendiz() {
       if (document.documentElement?.requestFullscreen && !document.fullscreenElement) {
         await document.documentElement.requestFullscreen().catch(() => {})
       }
-      const cantidad = esFinal ? Math.max(6, cantidadElegida.value) : cantidadElegida.value
-      preguntasQuiz.value = await clienteApi.generarQuizAdaptativo(usuarioActual.value.id, cantidad, {
-        dia_organigrama: esFinal ? undefined : diaOrganigramaElegido.value,
-        es_evaluacion_final: esFinal,
-      })
+      const cantidad = quizPublicado
+        ? quizPublicado.cantidad_preguntas
+        : esFinal
+          ? Math.max(6, cantidadElegida.value)
+          : cantidadElegida.value
+      preguntasQuiz.value = await clienteApi.generarQuizAdaptativo(
+        usuarioActual.value.id,
+        cantidad,
+        {
+          dia_organigrama: esFinal ? undefined : diaOrganigramaElegido.value,
+          es_evaluacion_final: esFinal,
+          material_id: quizPublicado?.material_id ?? null,
+          quiz_publicado_id: quizPublicado?.id ?? null,
+        },
+      )
       indicePreguntaActual.value = 0
+      await cargarMisMetricas()
     } catch (e) {
       mensajeError.value = e instanceof Error ? e.message : 'Error al generar el cuestionario.'
     } finally {
@@ -221,7 +242,7 @@ export function usarVistaAprendiz() {
     seccionFormadorActiva, pestanaAprendiz, diaOrganigramaElegido, cantidadElegida,
     modoEvaluacionFinal, evaluacionesDiariasActivas, diasHabilitadosFormador,
     preguntasQuiz, indicePreguntaActual, generandoQuiz, enviandoRespuesta,
-    reporteMiAvance, mensajeError, mensajeAscensoColaborador, mensajeReinicioPorFoco,
+    reporteMiAvance, quicesDisponibles, mensajeError, mensajeAscensoColaborador, mensajeReinicioPorFoco,
     cuestionarioBloqueadoPorCamara, personasFrenteAPantalla, motivoBloqueoCamara,
     tieneQuizActivoSinTerminar, precisionGlobalPorcentaje, seccionBibliotecaActiva,
     tabsNavegacion: TABS_NAVEGACION, cambiarPestanaAprendiz, iniciarQuiz,

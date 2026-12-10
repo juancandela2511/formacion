@@ -2,10 +2,11 @@
 // MAPA DEL ARCHIVO: backend/aplicacion/servicios/ia/tutor_chat_directo.js
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
-//   Implementa el asistente técnico "Chat con Simon" bajo política estricta de
-//   cero invención y respuestas directas al grano (con viñetas estructuradas
-//   o definición puntual), utilizando el proveedor IA unificado o el generador
-//   local por tarjetas de sección como respaldo.
+//   Pilar 2 de recursos IA: Asistente conversacional "Chat con Simon" con
+//   recuperación inteligente de fragmentos relevantes (RAG ligero), soporte
+//   para preguntas de comprensión, resumen o detalle sobre archivos subidos y
+//   escalado híbrido automático (Ollama local -> Gemini / Groq si el contexto
+//   supera la capacidad local).
 //
 // ¿Con qué otros archivos se conecta?
 //   - Importa utilidades de búsqueda desde: `./buscador_fuentes_ia.js`.
@@ -23,15 +24,59 @@ import {
 import { construirRespuestaTutorLocal } from './tutor_respuesta_local.js'
 
 /**
- * Orquesta la conversación directa del tutor IA validando estrictamente las fuentes subidas.
- * @param {object} params - Parámetros de la consulta del usuario y contexto documental.
- * @param {string} params.mensaje_usuario - Pregunta o solicitud del usuario.
- * @param {string} [params.nombre_usuario='Usuario'] - Nombre visible del usuario.
- * @param {string} [params.area_filtro=''] - Filtro opcional por nombre de área.
- * @param {number} [params.dia_filtro=0] - Filtro opcional por día del organigrama.
- * @param {Array<object>} [params.materiales_activos=[]] - Materiales disponibles en el sistema.
- * @param {Array<object>} [params.historial_mensajes=[]] - Historial reciente del chat.
- * @returns {Promise<object>} Respuesta del tutor con motor utilizado y fuentes consultadas.
+ * Extrae los párrafos más relevantes de un documento para la pregunta del usuario
+ * sin truncar ni desbordar el contexto de Ollama.
+ */
+function extraerFragmentosRelevantes(contenidoTexto = '', palabrasClave = [], presupuestoChars = 4200) {
+  const limpio = String(contenidoTexto || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
+  if (limpio.length <= presupuestoChars) return limpio
+
+  const parrafos = limpio
+    .split(/\n{1,2}/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 15)
+
+  if (parrafos.length <= 2) {
+    const mitad = Math.floor(presupuestoChars / 2)
+    return `${limpio.slice(0, mitad)}\n...\n${limpio.slice(-mitad)}`
+  }
+
+  // Siempre incluir el primer párrafo (contexto/introducción) y puntuar el resto por relevancia
+  const puntuados = parrafos.map((texto, idx) => {
+    const norm = normalizarTextoBuscador(texto)
+    let score = idx === 0 ? 3 : 0
+    for (const kw of palabrasClave) {
+      if (kw.length >= 3 && norm.includes(kw)) score += 4
+    }
+    return { idx, texto, score }
+  })
+
+  const ordenadosPorRelevancia = [...puntuados].sort((a, b) => b.score - a.score || a.idx - b.idx)
+  const elegidos = []
+  let acumulado = 0
+
+  for (const item of ordenadosPorRelevancia) {
+    if (acumulado + item.texto.length + 2 > presupuestoChars && elegidos.length > 0) continue
+    elegidos.push(item)
+    acumulado += item.texto.length + 2
+    if (acumulado >= presupuestoChars) break
+  }
+
+  // Reordenar cronológicamente para preservar coherencia narrativa/procedimental
+  return elegidos
+    .sort((a, b) => a.idx - b.idx)
+    .map((e) => e.texto)
+    .join('\n\n')
+}
+
+/**
+ * Orquesta la conversación del tutor IA usando recuperación inteligente sobre los
+ * archivos cargados y el motor híbrido (Ollama local + IA externa).
  */
 export async function conversarConTutorIaOllama({
   mensaje_usuario,
@@ -63,8 +108,8 @@ export async function conversarConTutorIaOllama({
   const normSaludo = normalizarTextoBuscador(preguntaLimpia)
   if (/^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|que tal)$/.test(normSaludo)) {
     return {
-      respuesta: `Hola ${primerNombre}. Indica el procedimiento, área o tema exacto que deseas consultar del material subido.`,
-      motor_ia: 'Tutor IA Preciso',
+      respuesta: `Hola ${primerNombre}. Pregúntame lo que necesites sobre los archivos o temas cargados (resúmenes, pasos, conceptos o dudas específicas).`,
+      motor_ia: 'Tutor IA Activo',
       total_documentos_consultados: materialesContexto.length,
       fuentes: [],
     }
@@ -72,36 +117,31 @@ export async function conversarConTutorIaOllama({
 
   if (materialesContexto.length === 0) {
     return {
-      respuesta: `No hay material subido para este filtro${area_filtro ? ` (Área: ${area_filtro})` : ''}${Number(dia_filtro) > 0 ? ` (Día ${dia_filtro})` : ''}. No puedo inventar información sin documentos cargados.`,
-      motor_ia: 'Control Estricto Anti-Invención',
+      respuesta: `No hay material subido para este filtro${area_filtro ? ` (Área: ${area_filtro})` : ''}${Number(dia_filtro) > 0 ? ` (Día ${dia_filtro})` : ''}. Sube un documento para que pueda analizarlo y responder tus preguntas.`,
+      motor_ia: 'Control de Fuentes',
       total_documentos_consultados: 0,
       fuentes: [],
     }
   }
 
-  const { palabrasClave, diaPreguntado, evaluados } = puntuarMaterialesPorConsulta(
-    preguntaLimpia,
+  // Enriquecer búsqueda con la última pregunta del historial si es un seguimiento corto ("¿y qué más?", "explícalo mejor")
+  const consultaAmpliada =
+    preguntaLimpia.length < 32 && Array.isArray(historial_mensajes) && historial_mensajes.length > 0
+      ? `${historial_mensajes.slice(-2).map((h) => h.texto).join(' ')} ${preguntaLimpia}`
+      : preguntaLimpia
+
+  const { palabrasClave, evaluados } = puntuarMaterialesPorConsulta(
+    consultaAmpliada,
     materialesContexto,
   )
-  const relevantes = evaluados.filter((x) => x.puntos > 0).slice(0, 4)
 
-  if (relevantes.length === 0 && (palabrasClave.length > 0 || diaPreguntado > 0)) {
-    const temasDisponibles = Array.from(
-      new Set(materialesContexto.map((m) => `Día ${m.dia_organigrama}: ${m.tema_especifico}`)),
-    )
-      .slice(0, 6)
-      .join(' · ')
-    return {
-      respuesta: `No encontré información subida en el sistema sobre «${preguntaLimpia}». No voy a inventar datos que no estén documentados.\n\nTemas actualmente cargados en este filtro: ${temasDisponibles || 'Sin temas coincidentes'}.`,
-      motor_ia: 'Control Estricto Anti-Invención',
-      total_documentos_consultados: materialesContexto.length,
-      fuentes: [],
-    }
-  }
-
+  const relevantes = evaluados.filter((x) => x.puntos > 0).slice(0, 3)
+  // Si no hubo coincidencia literal de palabras (ej. "¿de qué trata la historia?", "resúmeme el archivo"),
+  // igualmente entregamos los documentos disponibles para que la IA los lea y responda con criterio real.
   const seleccionFinal = (relevantes.length > 0 ? relevantes : evaluados.slice(0, 3)).map(
     (x) => x.material,
   )
+
   const fuentesUsadas = seleccionFinal.map((m) => ({
     id: m.id,
     nombre_area: m.nombre_area,
@@ -111,37 +151,53 @@ export async function conversarConTutorIaOllama({
     tipo_recurso: m.tipo_recurso || 'texto',
   }))
 
+  const presupuestoPorDoc = Math.floor(11000 / Math.max(1, seleccionFinal.length))
   const bloqueConocimiento = seleccionFinal
-    .map(
-      (m) =>
-        `FUENTE: ${m.titulo_documento} (Área: ${m.es_transversal ? 'General' : m.nombre_area} · ${Number(m.dia_organigrama || 0) > 0 ? `Día ${m.dia_organigrama}` : 'General'} · Tema: ${m.tema_especifico})\nCONTENIDO EXACTO:\n${String(m.contenido_texto || '').slice(0, 24000)}`,
-    )
+    .map((m) => {
+      const extracto = extraerFragmentosRelevantes(
+        m.contenido_texto,
+        palabrasClave,
+        presupuestoPorDoc,
+      )
+      return `FUENTE: ${m.titulo_documento} (Área: ${m.es_transversal ? 'General' : m.nombre_area} · ${Number(m.dia_organigrama || 0) > 0 ? `Día ${m.dia_organigrama}` : 'General'} · Tema: ${m.tema_especifico})\nCONTENIDO:\n${extracto}`
+    })
     .join('\n\n---\n\n')
+
+  const longitudTotalDocumentos = seleccionFinal.reduce(
+    (acc, m) => acc + String(m.contenido_texto || '').length,
+    0,
+  )
 
   const historialTexto = Array.isArray(historial_mensajes)
     ? historial_mensajes
         .slice(-6)
-        .map((h) => `${h.emisor === 'ia' ? 'IA' : primerNombre}: ${h.texto}`)
+        .map((h) => `${h.emisor === 'ia' ? 'Tutor IA' : primerNombre}: ${h.texto}`)
         .join('\n')
     : ''
 
-  const promptChat = `Eres un asistente técnico directo y preciso. Respondes a ${primerNombre}.
-REGLAS INQUEBRANTABLES:
-1. SÉ 100% DIRECTO: ve de inmediato a la respuesta exacta. CERO saludos, CERO introducciones y CERO frases de cierre.
-2. RESPONDE SOLO LO QUE TE PREGUNTAN: usa viñetas claras si piden lista/pasos o 1-2 líneas exactas si preguntan un concepto.
-3. CERO INVENCIÓN: usa ÚNICAMENTE las FUENTES VERIFICADAS abajo. Si no aparece, responde: "No hay información subida sobre ese punto."
+  const promptChat = `Eres Simon, un tutor experto en analizar los documentos cargados y responder dudas con claridad y precisión en español. Estás respondiendo a ${primerNombre}.
 
-FUENTES VERIFICADAS DEL SISTEMA:
+REGLAS DE RESPUESTA:
+1. FIDELIDAD AL MATERIAL: Basa tu respuesta ÚNICAMENTE en las FUENTES VERIFICADAS de abajo. No inventes datos, cifras ni hechos externos.
+2. COMPRENSIÓN REAL: Analiza, sintetiza y explica claramente lo que pregunta el usuario (si pide un resumen, resume; si pide pasos, usa viñetas ordenadas; si pregunta un dato puntual, respóndelo directo y claro).
+3. HONESTIDAD: Si el tema preguntado realmente no aparece en las fuentes entregadas, dilo claramente en 1 frase e indica qué temas sí están disponibles en las fuentes.
+4. ESTILO: Claro, natural, directo y bien estructurado, sin saludos innecesarios ni relleno.
+
+=== FUENTES VERIFICADAS ===
 ${bloqueConocimiento}
-${historialTexto ? `\nHISTORIAL RECIENTE:\n${historialTexto}` : ''}
-PREGUNTA:
+=== FIN DE FUENTES ===
+${historialTexto ? `\nHISTORIAL DE CONVERSACIÓN:\n${historialTexto}` : ''}
+PREGUNTA DE ${primerNombre.toUpperCase()}:
 ${preguntaLimpia}`.trim()
 
   try {
     const { texto: respIa, motor } = await generarTextoIaUnificado({
       prompt: promptChat,
-      temperature: 0.15,
+      temperature: 0.2,
       timeoutMs: 45000,
+      longitudDocumento: longitudTotalDocumentos,
+      numCtx: 6144,
+      numPredict: 1000,
     })
     const textoRespuesta = String(respIa || '')
       .replace(/\s*\((Formador|Supervisor|Coordinador|Aprendiz|Practicante)\)/gi, '')
@@ -150,11 +206,12 @@ ${preguntaLimpia}`.trim()
 
     return {
       respuesta: textoRespuesta,
-      motor_ia: `${motor} · Modo Directo`,
+      motor_ia: motor,
       total_documentos_consultados: seleccionFinal.length,
       fuentes: fuentesUsadas,
     }
-  } catch {
+  } catch (err) {
+    console.warn(`[IA Chat]: Fallo en motor IA (${err.message}). Usando respaldo local.`)
     return construirRespuestaTutorLocal({
       preguntaLimpia,
       palabrasClave,

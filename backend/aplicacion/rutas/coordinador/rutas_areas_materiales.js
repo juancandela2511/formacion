@@ -15,13 +15,16 @@ import { Router } from 'express'
 import { validarPeticionCargarMaterial } from '../../esquemas/quiz.js'
 import {
   buscarAreaPorNombre,
+  crearTemaConocimiento,
   editarNombreAreaCapacitacion,
   eliminarMaterialEstudioPorId,
   eliminarSolicitudPersonal,
+  eliminarTemaConocimientoPorId,
   insertarAreaCapacitacion,
   insertarMaterialEstudio,
   insertarSolicitudPersonal,
   listarAreasConMateriales,
+  listarTemasConocimiento,
   listarTodasLasSolicitudesPersonal,
   modificarPrioridadArea,
 } from '../../modelos/area_material.js'
@@ -32,6 +35,7 @@ import {
 } from '../../modelos/usuario.js'
 import { extraerTextoCompletoArchivo } from '../../servicios/extractor_archivos.js'
 import { extraerTextoDePdfBase64 } from '../../servicios/extractor_pdf.js'
+import { pregenerarBancoMaterialEnSegundoPlano } from '../aprendiz/generador_quiz_aprendiz.js'
 import { sanearTextoMaterialPdf } from './utilidades_coordinador.js'
 
 export const enrutadorAreasMateriales = Router()
@@ -167,7 +171,37 @@ enrutadorAreasMateriales.delete('/solicitudes/:id', async (req, res) => {
   }
 })
 
-// [BLOQUE 3 - EXTRACCIÓN UNIVERSAL DE ARCHIVOS Y CARGA INTERNA DE MATERIALES IA]:
+// [BLOQUE 3 - TEMAS PERSONALIZADOS Y CARGA INTERNA DE MATERIALES IA]:
+enrutadorAreasMateriales.get('/temas', async (_req, res) => {
+  try {
+    return res.json(await listarTemasConocimiento())
+  } catch (error) {
+    return res.status(500).json({ detail: error.message })
+  }
+})
+
+enrutadorAreasMateriales.post('/temas', async (req, res) => {
+  try {
+    const creado = await crearTemaConocimiento({
+      nombre: req.body?.nombre,
+      descripcion: req.body?.descripcion || '',
+    })
+    return res.status(201).json(creado)
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
+enrutadorAreasMateriales.delete('/temas/:id', async (req, res) => {
+  try {
+    const eliminado = await eliminarTemaConocimientoPorId(req.params.id)
+    if (!eliminado) return res.status(404).json({ detail: 'El tema solicitado no existe.' })
+    return res.json({ eliminada: true, id: Number(req.params.id) })
+  } catch (error) {
+    return res.status(400).json({ detail: error.message })
+  }
+})
+
 enrutadorAreasMateriales.post('/extraer-texto-pdf', (req, res) => {
   try {
     const base64 = String(req.body?.archivo_base64 || '').trim()
@@ -207,13 +241,21 @@ enrutadorAreasMateriales.post('/materiales', async (req, res) => {
       }
     }
     const datosValidos = validarPeticionCargarMaterial(cuerpo)
+    let areaAsociada = null
+    const areas = await listarAreasConMateriales({ incluirBase64: false })
     if (!datosValidos.area_id || datosValidos.area_id <= 0) {
-      const areas = await listarAreasConMateriales()
-      if (areas.length > 0) datosValidos.area_id = Number(areas[0].id)
+      if (areas.length > 0) {
+        datosValidos.area_id = Number(areas[0].id)
+        areaAsociada = areas[0]
+      }
       datosValidos.es_transversal = true
+    } else {
+      areaAsociada = areas.find((a) => Number(a.id) === Number(datosValidos.area_id)) || null
     }
     // Material exclusivo de uso interno IA (sin publicaciones ni notificaciones a aprendices)
     const creado = await insertarMaterialEstudio(datosValidos)
+    // Pre-genera preguntas de calidad en segundo plano para evaluaciones instantáneas
+    pregenerarBancoMaterialEnSegundoPlano(creado, areaAsociada)
     return res.status(201).json(creado)
   } catch (error) {
     return res.status(400).json({ detail: error.message })
