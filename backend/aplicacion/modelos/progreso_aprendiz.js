@@ -3,8 +3,8 @@
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
 //   Gestiona la persistencia del progreso real de aprendizaje por usuario
-//   (documentos leídos, videos vistos, bloques y niveles de juegos completados)
-//   en PostgreSQL 16 con respaldo automático en memoria local.
+//   (materiales y evaluaciones completadas) en PostgreSQL 16 con respaldo
+//   automático en memoria local.
 //
 // ¿Con qué otros archivos se conecta?
 //   - Importa `poolBd` y `estadoConexionBd` desde: `../configuracion/base_datos.js`.

@@ -212,6 +212,8 @@ async function confirmarEliminarInforme(inf: InformeCierreEspana): Promise<void>
   try {
     await clienteApi.eliminarInformeEspana(inf.id)
     emitir('informeEliminado', inf.id)
+  } catch (e) {
+    console.error('Error al eliminar informe:', e)
   } finally {
     eliminandoId.value = null
   }

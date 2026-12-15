@@ -29,7 +29,6 @@ const propiedades = defineProps<{
 const emitir = defineEmits<{
   (evento: 'editar', usuario: UsuarioAutenticado): void
   (evento: 'alternarEstado', usuario: UsuarioAutenticado): void
-  (evento: 'alternarQuizDiario', usuario: UsuarioAutenticado): void
   (evento: 'alternarPanelAreas', usuario: UsuarioAutenticado): void
   (evento: 'alternarAreaUsuario', payload: { usuario: UsuarioAutenticado; nombreArea: string }): void
   (evento: 'crearAreaYAsignar', payload: { usuario: UsuarioAutenticado; nombreArea: string }): void
@@ -38,7 +37,6 @@ const emitir = defineEmits<{
 }>()
 
 // [BLOQUE 2 - ESTADO VISUAL LOCAL DE LA TARJETA]:
-const claveVisible = ref(false)
 const confirmandoEliminacion = ref(false)
 const nombreNuevaArea = ref('')
 const areaEditandoId = ref<number | null>(null)
@@ -88,7 +86,7 @@ function tieneArea(nombreArea: string): boolean {
             {{ limpiarNombreUsuario(usuario.nombre_completo) }}
           </p>
           <span class="mt-0.5 inline-block rounded-full bg-[#26287A]/10 px-2.5 py-0.5 text-[10px] font-black uppercase text-[#26287A]">
-            {{ usuario.rol }}
+            {{ usuario.rol === 'aprendiz' ? 'En Formación' : usuario.rol }}
           </span>
         </div>
       </div>
@@ -103,23 +101,6 @@ function tieneArea(nombreArea: string): boolean {
           <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
             <path d="M12 20h9" />
             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-          </svg>
-        </button>
-
-        <button
-          v-if="usuario.rol === 'coordinador'"
-          type="button"
-          @click="emitir('alternarPanelAreas', usuario)"
-          title="Asignar, crear o editar áreas de este Coordinador"
-          class="flex h-8 w-8 items-center justify-center rounded-full border transition"
-          :class="
-            editandoAreasAbierto
-              ? 'border-[#26287A] bg-[#26287A] text-white shadow-sm'
-              : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-          "
-        >
-          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
-            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
           </svg>
         </button>
 
@@ -168,7 +149,7 @@ function tieneArea(nombreArea: string): boolean {
       </div>
     </div>
 
-    <div v-if="usuario.rol === 'coordinador' && editandoAreasAbierto" class="mt-3 space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
+    <div v-if="false && editandoAreasAbierto" class="mt-3 space-y-2.5 rounded-2xl border border-amber-200 bg-amber-50/60 p-3">
       <div class="flex items-center gap-1.5">
         <input
           v-model="nombreNuevaArea"

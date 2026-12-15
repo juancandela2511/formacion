@@ -83,17 +83,23 @@ enrutadorAutenticacion.post('/iniciar-sesion', limitadorLogin, async (req, res) 
 enrutadorAutenticacion.post('/usuarios', async (req, res) => {
   try {
     const datos = validarPeticionCrearUsuario(req.body)
+    const rolesPermitidos = [RolUsuario.FORMADOR, RolUsuario.APRENDIZ, RolUsuario.COLABORADOR]
+    if (!rolesPermitidos.includes(datos.rol)) {
+      return res.status(400).json({
+        detail: 'Solo se permiten cuentas de Formador o Personal en Formación.',
+      })
+    }
+
     const esAutoRegistroAprendiz =
       datos.rol_creador === RolUsuario.APRENDIZ && datos.rol === RolUsuario.APRENDIZ
 
     if (
-      datos.rol_creador !== RolUsuario.SUPERVISOR &&
       datos.rol_creador !== RolUsuario.FORMADOR &&
       !esAutoRegistroAprendiz
     ) {
       return res.status(403).json({
         detail:
-          'Solo los Veladores, Formadores o el registro directo de Aprendices están autorizados.',
+          'Solo los Formadores o el registro directo de Personal en Formación están autorizados.',
       })
     }
 
@@ -112,7 +118,7 @@ enrutadorAutenticacion.post('/usuarios', async (req, res) => {
 })
 
 // [BLOQUE 3 - ACTUALIZACIÓN, ELIMINACIÓN Y LISTADO DE USUARIOS]:
-const soloGestores = exigirRoles(RolUsuario.SUPERVISOR, RolUsuario.FORMADOR)
+const soloGestores = exigirRoles(RolUsuario.FORMADOR)
 
 enrutadorAutenticacion.put('/usuarios/:id/permisos', soloGestores, async (req, res) => {
   try {
@@ -174,12 +180,13 @@ enrutadorAutenticacion.get('/usuarios', async (req, res) => {
     const solicitaClaves = String(req.query.incluir_claves || '') === 'true'
     const rolToken = String(req.usuarioAutenticado?.rol || '').toLowerCase()
     const puedeVerClaves =
-      !req.tokenJwtValido ||
-      rolToken === RolUsuario.SUPERVISOR ||
-      rolToken === RolUsuario.FORMADOR
+      Boolean(req.tokenJwtValido) &&
+      (rolToken === RolUsuario.SUPERVISOR || rolToken === RolUsuario.FORMADOR)
     const incluirClaves = solicitaClaves && puedeVerClaves
 
-    const usuarios = await listarTodosLosUsuarios()
+    const usuarios = (await listarTodosLosUsuarios()).filter(
+      (u) => u.rol !== RolUsuario.COORDINADOR && u.rol !== RolUsuario.SUPERVISOR,
+    )
     return res.json(usuarios.map((u) => serializarUsuarioSeguro(u, incluirClaves)))
   } catch (error) {
     return res.status(500).json({ detail: error.message })

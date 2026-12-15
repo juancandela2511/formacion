@@ -4,9 +4,8 @@
 // ¿Qué hace exactamente este archivo en el sistema?
 //   Define las sentencias DDL en PostgreSQL 16 para todas las tablas operativas:
 //   `areas_capacitacion`, `solicitudes_personal`, `materiales_estudio`,
-//   `observaciones_formador`, `ciclos_cerrados_espana`, `modulos_contenido_bloques`,
-//   `publicaciones_video`, `configuracion_evaluaciones`, `publicaciones_muro`,
-//   `eventos_notificacion` y `confirmaciones_lectura_publicacion`.
+//   `observaciones_formador`, `ciclos_cerrados_espana`, `configuracion_evaluaciones`,
+//   `publicaciones_muro`, `eventos_notificacion` y `confirmaciones_lectura_publicacion`.
 //
 // ¿Con qué otros archivos se conecta?
 //   - Re-exportado por: `backend/aplicacion/modelos/area_material.js`.
@@ -87,39 +86,6 @@ CREATE TABLE IF NOT EXISTS ciclos_cerrados_espana (
   observacion_calidad_espana TEXT NOT NULL DEFAULT '',
   fecha_cierre TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-
-CREATE TABLE IF NOT EXISTS modulos_contenido_bloques (
-  id SERIAL PRIMARY KEY,
-  area_id INTEGER NOT NULL DEFAULT 1,
-  nombre_area VARCHAR(120) NOT NULL DEFAULT 'General',
-  dia_organigrama INTEGER NOT NULL DEFAULT 1,
-  tema VARCHAR(180) NOT NULL,
-  titulo VARCHAR(200) NOT NULL,
-  creado_por VARCHAR(120) NOT NULL DEFAULT 'Formador',
-  retroalimenta_ia BOOLEAN NOT NULL DEFAULT TRUE,
-  material_ia_id INTEGER,
-  bloques_json TEXT NOT NULL DEFAULT '[]',
-  fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS publicaciones_video (
-  id SERIAL PRIMARY KEY,
-  area_id INTEGER NOT NULL DEFAULT 1,
-  nombre_area VARCHAR(120) NOT NULL DEFAULT 'General',
-  dia_organigrama INTEGER NOT NULL DEFAULT 1,
-  titulo VARCHAR(200) NOT NULL,
-  descripcion TEXT NOT NULL DEFAULT '',
-  prompt_origen TEXT NOT NULL DEFAULT '',
-  url_video TEXT NOT NULL DEFAULT '',
-  origen_video VARCHAR(40) NOT NULL DEFAULT 'capsula_ia',
-  escenas_video_json TEXT NOT NULL DEFAULT '[]',
-  pregunta_pausa_json TEXT NOT NULL DEFAULT 'null',
-  duracion_estimada_segundos INTEGER NOT NULL DEFAULT 45,
-  creado_por VARCHAR(120) NOT NULL DEFAULT 'Formador',
-  fecha_publicacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-ALTER TABLE publicaciones_video ADD COLUMN IF NOT EXISTS pregunta_pausa_json TEXT NOT NULL DEFAULT 'null';
 
 CREATE TABLE IF NOT EXISTS configuracion_evaluaciones (
   id INTEGER PRIMARY KEY DEFAULT 1,
@@ -248,6 +214,16 @@ CREATE TABLE IF NOT EXISTS quices_publicados (
 );
 
 ALTER TABLE quices_publicados ADD COLUMN IF NOT EXISTS es_evaluacion_final BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS enlaces_contenido (
+  id SERIAL PRIMARY KEY,
+  titulo VARCHAR(180) NOT NULL,
+  descripcion TEXT NOT NULL DEFAULT '',
+  texto_boton VARCHAR(100) NOT NULL DEFAULT 'Abrir enlace',
+  url_destino TEXT NOT NULL,
+  creado_por VARCHAR(120) NOT NULL DEFAULT 'Formador',
+  fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 
 CREATE TABLE IF NOT EXISTS oportunidades_quiz_aprendiz (
   id SERIAL PRIMARY KEY,

@@ -143,15 +143,19 @@ export function usarProctoringCamara(
     camaraConectada.value = false
   }
 
+  let tokenInicioCamara = 0
+  let desmontado = false
+
   // Solicita permisos de cámara, inicializa los detectores y arranca el muestreo periódico.
   async function iniciarCamara(): Promise<void> {
+    const tokenActual = ++tokenInicioCamara
     detenerCamara()
-    if (!activo()) return
+    if (desmontado || !activo()) return
     camaraDenegada.value = false
     mensajeEstadoCamara.value = 'Solicitando acceso obligatorio a cámara web...'
 
     cargarMediaPipeDetector().then((det) => {
-      if (det) {
+      if (det && !desmontado && tokenActual === tokenInicioCamara) {
         detectorMediaPipe = det
         motorDeteccionActivo.value = 'IA MediaPipe BlazeFace (Multi-Rostro)'
       }
@@ -168,10 +172,15 @@ export function usarProctoringCamara(
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Navegador sin soporte de cámara web.')
       }
-      streamCamara = await navigator.mediaDevices.getUserMedia({
+      const nuevoStream = await navigator.mediaDevices.getUserMedia({
         video: { width: 320, height: 240, facingMode: 'user' },
         audio: false,
       })
+      if (desmontado || !activo() || tokenActual !== tokenInicioCamara) {
+        nuevoStream.getTracks().forEach((t) => t.stop())
+        return
+      }
+      streamCamara = nuevoStream
       if (videoRef.value) {
         videoRef.value.srcObject = streamCamara
         await videoRef.value.play().catch(() => {})
@@ -180,6 +189,7 @@ export function usarProctoringCamara(
       analizarFrameDeVideo()
       intervaloDeteccion = window.setInterval(analizarFrameDeVideo, 650)
     } catch {
+      if (desmontado || tokenActual !== tokenInicioCamara) return
       camaraConectada.value = false
       camaraDenegada.value = true
       personasEnPantalla.value = 0
@@ -194,7 +204,11 @@ export function usarProctoringCamara(
   onMounted(() => {
     if (activo()) iniciarCamara()
   })
-  onBeforeUnmount(() => detenerCamara())
+  onBeforeUnmount(() => {
+    desmontado = true
+    tokenInicioCamara += 1
+    detenerCamara()
+  })
 
   return {
     videoRef,

@@ -3,7 +3,7 @@
 // ------------------------------------------------------------------------------
 // ¿Qué hace exactamente este archivo en el sistema?
 //   Fachada/barril unificada para todos los repositorios de áreas, materiales
-//   de estudio, bloques interactivos, videos cápsula, notificaciones,
+//   de estudio, evaluaciones, notificaciones,
 //   solicitudes de personal, observaciones e informes de cierre España.
 //
 // ¿Con qué otros archivos se conecta?
@@ -23,15 +23,14 @@ export {
   modificarPrioridadArea,
 } from './materiales/areas_repositorio.js'
 export {
-  eliminarModuloContenidoBloquesPorId,
-  eliminarPublicacionVideoPorId,
+  eliminarEnlaceContenidoPorId,
+  insertarEnlaceContenido,
+  listarEnlacesContenido,
+} from './materiales/enlaces_contenido_repositorio.js'
+export {
   guardarConfiguracionEvaluaciones,
-  insertarModuloContenidoBloques,
-  insertarPublicacionVideo,
-  listarModulosContenidoBloques,
-  listarPublicacionesVideo,
   obtenerConfiguracionEvaluaciones,
-} from './materiales/bloques_videos_repositorio.js'
+} from './materiales/configuracion_evaluaciones_repositorio.js'
 export {
   guardarConfiguracionIa,
   obtenerConfiguracionIa,

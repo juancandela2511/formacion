@@ -34,9 +34,7 @@ const { rolActivo } = usarSesionUsuario()
 const verProfundidad = ref<boolean>(Boolean(propiedades.mostrarProfundizarInicial))
 const actualizandoModoQuiz = ref<boolean>(false)
 
-const puedeConfigurarQuizDiario = computed(
-  () => rolActivo.value === 'formador' || rolActivo.value === 'supervisor',
-)
+const puedeConfigurarQuizDiario = computed(() => rolActivo.value === 'formador')
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
 // Calcula el porcentaje de avance hacia la meta según modo de evaluación.
@@ -71,8 +69,9 @@ async function alternarTomarEnCuentaQuizDiario(): Promise<void> {
     await clienteApi.actualizarPermisosUsuario(propiedades.reporte.aprendiz_id, {
       tomar_en_cuenta_quiz_diario: nuevoValor,
     })
-    propiedades.reporte.tomar_en_cuenta_quiz_diario = nuevoValor
     emitir('actualizado')
+  } catch (e) {
+    console.error('Error al actualizar modo de quiz diario:', e)
   } finally {
     actualizandoModoQuiz.value = false
   }

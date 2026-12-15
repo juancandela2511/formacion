@@ -15,8 +15,18 @@
 // [BLOQUE 1 - SEGMENTACIÓN Y CATEGORÍAS DE AVISOS]:
 // Define criterios de audiencia y clasificación operativa de notificaciones.
 export type AudienciaPublicacionTipo = 'todos' | 'dia' | 'area' | 'tema' | 'personas'
-export type AdjuntoPublicacionTipo = 'solo_texto' | 'imagen' | 'material' | 'juego' | 'video'
+export type AdjuntoPublicacionTipo = 'solo_texto' | 'imagen' | 'material'
 export type CategoriaNotificacionPc = 'publicacion' | 'contenido_actualizado' | 'incidencia'
+
+export interface EnlaceContenido {
+  id: number
+  titulo: string
+  descripcion: string
+  texto_boton: string
+  url_destino: string
+  creado_por: string
+  fecha_creacion: string
+}
 
 export interface PublicacionMuro {
   id: number

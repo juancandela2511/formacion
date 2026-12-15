@@ -45,7 +45,9 @@ export async function procesarCierreCicloEspana(cuerpo = {}) {
   ).trim()
 
   const usuarios = await listarTodosLosUsuarios()
-  const aprendices = usuarios.filter((u) => u.rol === RolUsuario.APRENDIZ)
+  const aprendices = usuarios.filter(
+    (u) => u.rol === RolUsuario.APRENDIZ || u.rol === RolUsuario.COLABORADOR,
+  )
   const coordinadores = usuarios.filter((u) => u.rol === RolUsuario.COORDINADOR)
   const solicitudes = await listarTodasLasSolicitudesPersonal()
 
@@ -59,7 +61,7 @@ export async function procesarCierreCicloEspana(cuerpo = {}) {
 
     const areaDestino =
       rep.area_sugerida_formador ||
-      (rep.area_mayor_afinidad !== 'Por determinar (sin evaluaciones)'
+      (rep.area_mayor_afinidad && !rep.area_mayor_afinidad.startsWith('Por determinar')
         ? rep.area_mayor_afinidad
         : 'Por asignar')
 

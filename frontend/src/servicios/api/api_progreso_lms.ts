@@ -12,20 +12,6 @@
 
 import { URL_BASE_API, peticionHttp } from './http_base'
 
-export interface ResultadoAnalisisDocumentoIa {
-  motor: string
-  resumen_ejecutivo: string
-  reglas_clave: string[]
-  dificultad: string
-  niveles_sugeridos: Array<{ titulo: string; contenido: string }>
-  preguntas_practica: Array<{
-    pregunta: string
-    opciones: string[]
-    indice_correcto: number
-    explicacion: string
-  }>
-}
-
 export interface ResumenProgresoAprendiz {
   usuario_id: number
   total_completados: number
@@ -33,6 +19,8 @@ export interface ResumenProgresoAprendiz {
   porcentaje_avance: number
   sesiones_evaluacion: number
   promedio_evaluaciones: number
+  mejor_puntaje_final?: number
+  puntaje_minimo_aprobacion_final?: number
   elegible_certificado: boolean
   items: Array<{
     recurso_tipo: string
@@ -43,18 +31,6 @@ export interface ResumenProgresoAprendiz {
 }
 
 export const apiProgresoLms = {
-  /** Solicita análisis pedagógico con IA de un documento/texto subido. */
-  analizarDocumentoIa(datos: {
-    titulo: string
-    contenido_texto?: string
-    archivo_base64?: string
-  }) {
-    return peticionHttp<ResultadoAnalisisDocumentoIa>('/api/coordinador/analizar-documento-ia', {
-      method: 'POST',
-      body: JSON.stringify(datos),
-    })
-  },
-
   /** Registra un recurso/módulo completado por el aprendiz. */
   registrarProgresoModulo(datos: {
     usuario_id: number

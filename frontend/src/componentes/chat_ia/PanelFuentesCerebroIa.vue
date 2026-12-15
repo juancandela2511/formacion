@@ -12,8 +12,6 @@ MAPA DEL ARCHIVO: frontend/src/componentes/chat_ia/PanelFuentesCerebroIa.vue
 
 <script setup lang="ts">
 // [BLOQUE 1 - CONTRATOS DE PROPS Y EVENTOS]:
-import type { AreaCapacitacion } from '../../tipos/modelos'
-
 export interface MaterialFuenteChat {
   id: number
   nombre_area: string
@@ -28,15 +26,10 @@ export interface MaterialFuenteChat {
 }
 
 defineProps<{
-  areas: AreaCapacitacion[]
-  areaFiltro: string
-  diaFiltro: number
   materiales: MaterialFuenteChat[]
 }>()
 
 const emitir = defineEmits<{
-  (evento: 'actualizarArea', area: string): void
-  (evento: 'actualizarDia', dia: number): void
   (evento: 'recargar'): void
   (evento: 'previsualizar', doc: MaterialFuenteChat): void
 }>()

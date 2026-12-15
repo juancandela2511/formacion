@@ -310,14 +310,19 @@ export async function obtenerResultadosQuizPublicado(quizId, usuariosAprendices 
         nombre_completo: u.nombre_completo,
         identificador_acceso: u.identificador_acceso,
         ...estado,
-        historial_intentos: delUsuario.map((s, idx) => ({
-          numero_intento: s.numero_intento || idx + 1,
-          aciertos: s.aciertos,
-          total: s.total_preguntas || quiz.cantidad_preguntas,
-          minimo: obtenerMinimoAciertosPorIntento(quiz, s.numero_intento || idx + 1),
-          aprobado: s.aciertos >= obtenerMinimoAciertosPorIntento(quiz, s.numero_intento || idx + 1),
-          fecha: s.fecha_creacion,
-        })),
+        historial_intentos: delUsuario.map((s, idx) => {
+          const total = s.total_preguntas || quiz.cantidad_preguntas
+          const minimo = obtenerMinimoAciertosPorIntento(quiz, s.numero_intento || idx + 1)
+          const puntajeSobre100 = total > 0 ? Number(((s.aciertos / total) * 100).toFixed(1)) : 0
+          return {
+            numero_intento: s.numero_intento || idx + 1,
+            aciertos: s.aciertos,
+            total,
+            minimo,
+            aprobado: quiz.es_evaluacion_final ? puntajeSobre100 >= minimo : s.aciertos >= minimo,
+            fecha: s.fecha_creacion,
+          }
+        }),
       }
     })
     .sort((a, b) => b.intentos_realizados - a.intentos_realizados || a.nombre_completo.localeCompare(b.nombre_completo))

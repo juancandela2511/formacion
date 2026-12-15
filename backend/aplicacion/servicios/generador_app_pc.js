@@ -22,12 +22,14 @@ import { generarBloqueWinFormsNucleo } from './app_pc/ps_winforms_nucleo.js'
  * Sanitiza la URL base del servidor para incrustarla de forma segura.
  */
 function sanitizarUrlBaseServidor(urlCruda) {
-  const candidata = String(urlCruda || `http://localhost:${ajustes.PUERTO_BACKEND}`)
-    .replace(/["'<>\\]/g, '')
-    .replace(/\/+$/, '')
-  return /^https?:\/\//i.test(candidata)
-    ? candidata
-    : `http://localhost:${ajustes.PUERTO_BACKEND}`
+  const respaldo = `http://localhost:${ajustes.PUERTO_BACKEND}`
+  try {
+    const parsed = new URL(String(urlCruda || respaldo).trim())
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return respaldo
+    return parsed.origin
+  } catch {
+    return respaldo
+  }
 }
 
 /**

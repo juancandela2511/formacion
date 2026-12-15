@@ -18,7 +18,7 @@ import type { AreaCapacitacion, DatosCrearUsuario, RolUsuario } from '../../tipo
 import { CATALOGO_PERMISOS, permisosPorDefectoSegunRol } from './catalogo_permisos'
 
 const propiedades = defineProps<{
-  rolCreador: 'supervisor' | 'formador'
+  rolCreador: 'formador'
   areasDisponibles: AreaCapacitacion[]
   guardandoArea: boolean
 }>()
@@ -68,7 +68,7 @@ function enviar(): void {
     rol: nuevoRol.value,
     rol_creador: propiedades.rolCreador,
     permisos: [...permisosSeleccionados.value],
-    areas_asignadas: nuevoRol.value === 'coordinador' ? [...areasSeleccionadas.value] : [],
+    areas_asignadas: [],
     tomar_en_cuenta_quiz_diario: nuevoRol.value === 'aprendiz' ? nuevoTomarQuizDiario.value : false,
   })
   nuevoIdentificador.value = ''
@@ -105,11 +105,9 @@ function enviar(): void {
           @change="actualizarRol(nuevoRol)"
           class="w-full rounded-full border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-900"
         >
-          <option value="aprendiz">Practicante / Aprendiz</option>
+          <option value="aprendiz">En Formación (Ingreso a Empresa)</option>
           <option value="colaborador">Colaborador (Capacitado)</option>
           <option value="formador">Formador</option>
-          <option value="coordinador">Coordinador</option>
-          <option value="supervisor">Supervisor</option>
         </select>
       </div>
 
@@ -162,44 +160,6 @@ function enviar(): void {
             class="h-4 w-4 shrink-0 rounded accent-[#26287A]"
           />
         </label>
-      </div>
-
-      <!-- Áreas asignables para Coordinadores -->
-      <div v-if="nuevoRol === 'coordinador'" class="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5">
-        <span class="block text-xs font-black text-amber-900">Áreas que dirige el Coordinador</span>
-        <div class="flex items-center gap-1.5">
-          <input
-            v-model="nombreNuevaArea"
-            type="text"
-            placeholder="Crear área rápida..."
-            @keydown.enter.prevent="solicitarNuevaArea"
-            class="flex-1 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold"
-          />
-          <button
-            type="button"
-            :disabled="guardandoArea || nombreNuevaArea.trim().length < 2"
-            @click="solicitarNuevaArea"
-            class="rounded-full bg-amber-600 px-3 py-1.5 text-xs font-black text-white hover:bg-amber-700 disabled:opacity-50"
-          >
-            + Área
-          </button>
-        </div>
-        <div class="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pt-1">
-          <button
-            v-for="area in areasDisponibles"
-            :key="area.id"
-            type="button"
-            @click="alternarArea(area.nombre_area)"
-            class="rounded-full border px-2.5 py-1 text-[11px] font-bold transition"
-            :class="
-              areasSeleccionadas.includes(area.nombre_area)
-                ? 'border-[#26287A] bg-[#26287A] text-white'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            "
-          >
-            {{ area.nombre_area }}
-          </button>
-        </div>
       </div>
 
       <!-- Selector granular de permisos -->

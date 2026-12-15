@@ -63,11 +63,10 @@ export function generarCertificadoHtml({
           <p class="temas-vacio">Capacitación e inducción operativa previa al ingreso a la empresa.</p>
         </div>`
 
-  const esFirmaValida = /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(
-    String(firmaFormadorBase64 || '').trim(),
-  )
+  const firmaLimpia = String(firmaFormadorBase64 || '').trim()
+  const esFirmaValida = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(firmaLimpia)
   const bloqueFirmaHtml = esFirmaValida
-    ? `<img src="${String(firmaFormadorBase64).trim()}" alt="Firma del Formador" class="firma-img" />`
+    ? `<img src="${firmaLimpia.replace(/\s+/g, '')}" alt="Firma del Formador" class="firma-img" />`
     : `<div class="firma-linea"></div>`
 
   return `<!DOCTYPE html>

@@ -19,7 +19,7 @@ import type {
   QuizPublicado,
   ReporteResultadosQuizPublicado,
 } from '../../tipos/modelos'
-import type { MaterialTarjetaItem } from '../biblioteca/tiposBiblioteca'
+import type { MaterialTarjetaItem } from '../biblioteca/useDatosBiblioteca'
 
 const props = defineProps<{
   todosMaterialesTarjetas: MaterialTarjetaItem[]

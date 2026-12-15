@@ -23,7 +23,7 @@ import { usarDirectorioUsuarios } from './usuarios/usar_directorio_usuarios'
 
 const propiedades = defineProps<{
   usuarios: UsuarioAutenticado[]
-  rolCreador: 'supervisor' | 'formador'
+  rolCreador: 'formador'
 }>()
 
 const emitir = defineEmits<{

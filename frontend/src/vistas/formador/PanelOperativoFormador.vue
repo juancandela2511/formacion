@@ -145,7 +145,7 @@ Muestra resumen táctico opcional, formulario de observación y tarjetas con est
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="button" @click="emitir('irSeccion', 'contenido_ia')" class="rounded-full bg-emerald-600 px-4 py-2 text-xs font-black text-white hover:bg-emerald-700">Material IA ({{ totalDocumentosIa }})</button>
-          <button type="button" @click="emitir('irSeccion', 'contenido_bloques')" class="rounded-full bg-[#26287A] px-4 py-2 text-xs font-black text-white hover:bg-[#1d2063]">Contenido y Juegos</button>
+          <button type="button" @click="emitir('irSeccion', 'evaluaciones_quices')" class="rounded-full bg-[#26287A] px-4 py-2 text-xs font-black text-white hover:bg-[#1d2063]">Evaluaciones y Quices</button>
           <button type="button" @click="emitir('irSeccion', 'quices_evaluaciones')" class="rounded-full border border-indigo-200 bg-indigo-50 px-4 py-2 text-xs font-black text-[#26287A] hover:bg-indigo-100">Quices y Final</button>
           <button type="button" @click="emitir('irSeccion', 'metricas_general')" class="rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-black text-slate-700 hover:bg-slate-100">Analítica e Informe España</button>
         </div>
@@ -153,7 +153,7 @@ Muestra resumen táctico opcional, formulario de observación y tarjetas con est
 
       <div class="mt-4 grid gap-3 sm:grid-cols-3">
         <div class="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-          <p class="text-[11px] font-black uppercase text-slate-400">Practicantes en Seguimiento</p>
+          <p class="text-[11px] font-black uppercase text-slate-400">Personal en Formación</p>
           <p class="mt-1 text-2xl font-black text-slate-900">{{ reportes.length }}</p>
         </div>
         <div class="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
@@ -194,7 +194,7 @@ Muestra resumen táctico opcional, formulario de observación y tarjetas con est
         </div>
 
         <select v-model.number="aprendizObsId" class="w-full rounded-full border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-900">
-          <option v-if="reportes.length === 0" :value="0">Sin practicantes registrados</option>
+          <option v-if="reportes.length === 0" :value="0">Sin personal en formación registrado</option>
           <option v-for="r in reportes" :key="r.aprendiz_id" :value="r.aprendiz_id">{{ r.nombre_completo.replace(/\s*\([^)]*\)\s*$/, '') }}</option>
         </select>
 

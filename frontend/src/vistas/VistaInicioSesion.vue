@@ -182,11 +182,11 @@ Aquí pintamos el Login con Wave Grid azul, el logo exacto y los dos modales. --
   <div v-if="mostrarModalRegistro" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm" @click.self="mostrarModalRegistro = false">
     <div class="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl sm:p-8">
       <div class="flex items-center justify-between">
-        <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-[#282D8C]">Registro de Aprendices</span>
+        <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-[#282D8C]">Registro · En Formación</span>
         <button type="button" @click="mostrarModalRegistro = false" class="rounded-full p-1.5 text-slate-400 hover:bg-slate-100">✕</button>
       </div>
       <h2 class="mt-3 text-2xl font-extrabold text-slate-900">Registrarse</h2>
-      <p class="mt-1 text-xs text-slate-500">Crea tu cuenta de aprendiz con tu número de cédula o usuario.</p>
+      <p class="mt-1 text-xs text-slate-500">Crea tu cuenta de ingreso en formación con tu número de cédula o usuario.</p>
       <form @submit.prevent="procesarRegistroAprendiz" class="mt-5 space-y-3.5">
         <div>
           <label class="mb-1 block text-xs font-bold text-slate-600">Número de Cédula / Usuario</label>

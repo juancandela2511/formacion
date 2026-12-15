@@ -19,10 +19,8 @@ export interface ItemMenuBarra {
 }
 
 export const MAPA_ETIQUETAS_ROL: Record<string, { titulo: string; color: string }> = {
-  supervisor: { titulo: 'SUPERVISOR', color: 'bg-purple-100 text-purple-800 border-purple-300' },
-  coordinador: { titulo: 'COORDINADOR', color: 'bg-amber-100 text-amber-800 border-amber-300' },
   formador: { titulo: 'FORMADOR', color: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
-  aprendiz: { titulo: 'PRACTICANTE', color: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
+  aprendiz: { titulo: 'EN FORMACIÓN', color: 'bg-indigo-100 text-indigo-800 border-indigo-300' },
   colaborador: { titulo: 'COLABORADOR', color: 'bg-teal-100 text-teal-800 border-teal-300' },
 }
 
@@ -36,20 +34,11 @@ export function obtenerMenuIzquierdoPorRol(
       { id: 'visualizacion_publicaciones', titulo: 'Visualización de Publicación' },
       { id: 'registrar_personal', titulo: 'Registrar Personal' },
       { id: 'contenido_ia', titulo: 'Subir Contenido IA Ollama' },
-      { id: 'contenido_bloques', titulo: 'Contenido por Bloques (PDFs, Guías y Juegos)' },
+      { id: 'evaluaciones_quices', titulo: 'Contenido (Links) y Evaluaciones' },
     ]
   }
   if (rol === 'aprendiz' || rol === 'colaborador') {
-    return [
-      { id: 'home', titulo: 'Home (Animación Scroll)' },
-      {
-        id: 'contenido_bloques',
-        titulo: quizEnCurso
-          ? 'Contenido Estructurado (Bloqueado durante el Quiz)'
-          : 'Contenido Estructurado (Material, Videos y Juegos)',
-        deshabilitado: quizEnCurso,
-      },
-    ]
+    return [{ id: 'home', titulo: 'Home (Animación Scroll)' }]
   }
   return [{ id: 'home', titulo: 'Home (Animación Scroll)' }]
 }

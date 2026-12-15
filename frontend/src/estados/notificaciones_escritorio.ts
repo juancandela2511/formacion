@@ -210,16 +210,21 @@ export function usarNotificacionesEscritorio() {
     }
   })
 
+  const manejarMensajeSw = (ev: MessageEvent) => {
+    if (ev.data?.tipo === 'notificacion_confirmada_sw') consultarNotificacionesPendientes()
+  }
+
   onMounted(() => {
     if (estaAutenticado.value) arrancarPolling()
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('message', (ev) => {
-        if (ev.data?.tipo === 'notificacion_confirmada_sw') consultarNotificacionesPendientes()
-      })
+      navigator.serviceWorker.addEventListener('message', manejarMensajeSw)
     }
   })
   onBeforeUnmount(() => {
     if (timerPolling) clearInterval(timerPolling)
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.removeEventListener('message', manejarMensajeSw)
+    }
   })
 
   return {

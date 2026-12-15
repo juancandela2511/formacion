@@ -134,7 +134,7 @@ Renderiza cabecera corporativa, resumen analítico IA, visor PDF/imagen y texto 
           </div>
 
           <div v-if="analisisIa.puntosClave.length > 0">
-            <p class="mb-1.5 text-[11px] font-bold text-emerald-950">Puntos principales que usará la IA (Chat y Juegos):</p>
+            <p class="mb-1.5 text-[11px] font-bold text-emerald-950">Puntos principales que usará la IA (Chat y Quices):</p>
             <ul class="space-y-1.5 text-[11.5px] text-slate-700">
               <li
                 v-for="(punto, idx) in analisisIa.puntosClave"

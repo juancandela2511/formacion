@@ -56,8 +56,8 @@ onMounted(cargarProgreso)
           Avance acumulado: {{ progreso.porcentaje_avance }}% ({{ progreso.total_completados }} de {{ progreso.total_recursos }} módulos)
         </h3>
         <p class="text-xs text-indigo-100/90">
-          Mejor Prueba Final: <strong>{{ (progreso as any).mejor_puntaje_final ?? progreso.promedio_evaluaciones }} / 100 pts</strong>
-          · Mínimo para aprobar: <strong>{{ (progreso as any).puntaje_minimo_aprobacion_final ?? 85 }} / 100 pts</strong>
+          Mejor Prueba Final: <strong>{{ progreso.mejor_puntaje_final ?? progreso.promedio_evaluaciones }} / 100 pts</strong>
+          · Mínimo para aprobar: <strong>{{ progreso.puntaje_minimo_aprobacion_final ?? 85 }} / 100 pts</strong>
         </p>
       </div>
 
@@ -75,7 +75,7 @@ onMounted(cargarProgreso)
           v-else
           class="rounded-full border border-white/20 bg-white/10 px-4 py-2 text-[11px] font-bold text-indigo-100"
         >
-          Aprueba la Prueba Final con mínimo {{ (progreso as any).puntaje_minimo_aprobacion_final ?? 85 }} / 100 pts para descargar tu constancia
+          Aprueba la Prueba Final con mínimo {{ progreso.puntaje_minimo_aprobacion_final ?? 85 }} / 100 pts para descargar tu constancia
         </span>
       </div>
     </div>

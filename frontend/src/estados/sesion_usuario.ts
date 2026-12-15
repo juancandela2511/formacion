@@ -24,7 +24,7 @@ export type SeccionMenuFormador =
   | 'visualizacion_publicaciones'
   | 'registrar_personal'
   | 'contenido_ia'
-  | 'contenido_bloques'
+  | 'evaluaciones_quices'
   | 'quices_evaluaciones'
   | 'metricas_general'
   | 'chat_ia'
@@ -60,26 +60,19 @@ function guardarSesionUsuario(
   }
 }
 
-function actualizarRolUsuarioActual(nuevoRol: RolUsuario): void {
+function actualizarUsuarioLocal(parcial: Partial<UsuarioAutenticado>): void {
   if (!usuarioActual.value) return
-  const actualizado: UsuarioAutenticado = {
-    ...usuarioActual.value,
-    rol: nuevoRol,
-  }
+  const actualizado: UsuarioAutenticado = { ...usuarioActual.value, ...parcial }
   usuarioActual.value = actualizado
   localStorage.setItem(CLAVE_ALMACENAMIENTO, JSON.stringify(actualizado))
 }
 
-function cambiarSeccionFormador(nuevaSeccion: SeccionMenuFormador): void {
-  const esRolEvaluado =
-    usuarioActual.value?.rol === 'aprendiz' ||
-    usuarioActual.value?.rol === 'colaborador'
+function actualizarRolUsuarioActual(nuevoRol: RolUsuario): void {
+  actualizarUsuarioLocal({ rol: nuevoRol })
+}
 
-  if (
-    quizEnCurso.value &&
-    (nuevaSeccion === 'chat_ia' ||
-      (nuevaSeccion === 'contenido_bloques' && esRolEvaluado))
-  ) {
+function cambiarSeccionFormador(nuevaSeccion: SeccionMenuFormador): void {
+  if (quizEnCurso.value && nuevaSeccion === 'chat_ia') {
     return
   }
   seccionFormadorActiva.value = nuevaSeccion
@@ -88,15 +81,7 @@ function cambiarSeccionFormador(nuevaSeccion: SeccionMenuFormador): void {
 
 function establecerQuizEnCurso(activo: boolean): void {
   quizEnCurso.value = activo
-  const esRolEvaluado =
-    usuarioActual.value?.rol === 'aprendiz' ||
-    usuarioActual.value?.rol === 'colaborador'
-
-  if (
-    activo &&
-    (seccionFormadorActiva.value === 'chat_ia' ||
-      (seccionFormadorActiva.value === 'contenido_bloques' && esRolEvaluado))
-  ) {
+  if (activo && seccionFormadorActiva.value === 'chat_ia') {
     seccionFormadorActiva.value =
       usuarioActual.value?.rol === 'formador'
         ? 'quices_evaluaciones'
@@ -126,6 +111,7 @@ export function usarSesionUsuario() {
     cambiarSeccionFormador,
     establecerQuizEnCurso,
     guardarSesionUsuario,
+    actualizarUsuarioLocal,
     actualizarRolUsuarioActual,
     cerrarSesionUsuario,
   }

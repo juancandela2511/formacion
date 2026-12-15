@@ -24,9 +24,6 @@ import { usarChatTutorIa } from './chat_ia/usar_chat_tutor_ia'
 const {
   quizEnCurso,
   nombrePersonaLimpio,
-  areas,
-  areaFiltro,
-  diaFiltro,
   textoMensaje,
   enviando,
   errorCargaFuentes,
@@ -67,12 +64,7 @@ const {
 
     <div v-else class="grid gap-7 xl:grid-cols-12">
       <PanelFuentesCerebroIa
-        :areas="areas"
-        :area-filtro="areaFiltro"
-        :dia-filtro="diaFiltro"
         :materiales="todosLosMaterialesActivos"
-        @actualizar-area="areaFiltro = $event"
-        @actualizar-dia="diaFiltro = $event"
         @recargar="cargarBaseConocimientoActiva"
         @previsualizar="abrirPrevisualizacionFuente"
       />

@@ -30,10 +30,6 @@ const porDia = computed(() => propiedades.analitica?.metricas_por_dia || [])
 const comparativa = computed(() => propiedades.analitica?.comparativa_aprendices || [])
 const refuerzoTemas = computed(() => propiedades.analitica?.refuerzo_por_tema || [])
 
-const maxRespuestasQuiz = computed(() =>
-  Math.max(1, ...porQuiz.value.map((q) => q.total)),
-)
-
 function colorCalidad(calidad: string): string {
   if (calidad === 'Excelente') return 'bg-emerald-100 text-emerald-800'
   if (calidad === 'Bueno') return 'bg-indigo-100 text-[#26287A]'

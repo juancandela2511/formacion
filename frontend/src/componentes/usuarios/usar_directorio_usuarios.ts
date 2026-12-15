@@ -29,17 +29,15 @@ interface DatosEdicionUsuario {
 
 const FILTROS_ROL: Array<{ id: 'todos' | RolUsuario; etiqueta: string }> = [
   { id: 'todos', etiqueta: 'Todos' },
-  { id: 'aprendiz', etiqueta: 'Practicantes' },
+  { id: 'aprendiz', etiqueta: 'En Formación' },
   { id: 'colaborador', etiqueta: 'Colaboradores' },
-  { id: 'coordinador', etiqueta: 'Coordinadores' },
   { id: 'formador', etiqueta: 'Formadores' },
-  { id: 'supervisor', etiqueta: 'Supervisores' },
 ]
 
 // Centraliza el estado reactivo y las operaciones API del directorio de usuarios.
 export function usarDirectorioUsuarios(
   obtenerUsuarios: () => UsuarioAutenticado[],
-  obtenerRolCreador: () => 'supervisor' | 'formador',
+  obtenerRolCreador: () => 'formador',
   onUsuarioEliminado: (usuarioId: number) => void,
 ) {
   const listaAreasDisponibles = ref<AreaCapacitacion[]>([])
@@ -55,7 +53,11 @@ export function usarDirectorioUsuarios(
   const mensajeError = ref('')
 
   const usuariosVisibles = computed(() =>
-    obtenerUsuarios().filter((u) => !idsEliminados.value.includes(u.id)),
+    obtenerUsuarios().filter(
+      (u) =>
+        !idsEliminados.value.includes(u.id) &&
+        (u.rol === 'formador' || u.rol === 'aprendiz' || u.rol === 'colaborador'),
+    ),
   )
 
   const usuariosFiltrados = computed(() => {

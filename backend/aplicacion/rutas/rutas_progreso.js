@@ -15,7 +15,6 @@
 import { Router } from 'express'
 import {
   listarAreasConMateriales,
-  listarModulosContenidoBloques,
   obtenerConfiguracionEvaluaciones,
 } from '../modelos/area_material.js'
 import {
@@ -31,11 +30,10 @@ export const enrutadorProgreso = Router()
 /** Calcula el resumen consolidado de avance y elegibilidad de constancia (netamente por Prueba Final). */
 async function calcularResumenProgreso(usuarioId) {
   const uid = Number(usuarioId)
-  const [completados, todasSesiones, bloques, areas, respuestasUsuario, cfgEval] =
+  const [completados, todasSesiones, areas, respuestasUsuario, cfgEval] =
     await Promise.all([
       listarProgresoPorUsuario(uid),
       listarTodasLasSesionesQuiz().catch(() => []),
-      listarModulosContenidoBloques().catch(() => []),
       listarAreasConMateriales({ incluirBase64: false }).catch(() => []),
       listarRespuestasDeAprendiz(uid).catch(() => []),
       obtenerConfiguracionEvaluaciones().catch(() => ({ puntaje_minimo_aprobacion_final: 85 })),
@@ -44,7 +42,7 @@ async function calcularResumenProgreso(usuarioId) {
     (acc, a) => acc + (Array.isArray(a.materiales) ? a.materiales.length : 0),
     0,
   )
-  const totalRecursosDisponibles = Math.max(1, totalMateriales + bloques.length)
+  const totalRecursosDisponibles = Math.max(1, totalMateriales)
   const sesionesUsuario = todasSesiones.filter((s) => Number(s.aprendiz_id || s.usuario_id) === uid)
   const sesionesFinalizadas = sesionesUsuario.filter((s) => Boolean(s.completado) || s.estado === 'finalizada')
 
@@ -116,13 +114,16 @@ enrutadorProgreso.get('/certificado/:usuarioId', async (req, res) => {
       listarRespuestasDeAprendiz(usuario.id).catch(() => []),
       obtenerConfiguracionEvaluaciones().catch(() => ({})),
     ])
+    if (!resumen.elegible_certificado) {
+      return res.status(403).send('El usuario aún no cumple el puntaje mínimo en la Evaluación Final.')
+    }
     const temasSet = new Set()
     for (const r of respuestas) {
       const t = String(r.habilidad_evaluada || '').trim()
       if (t) temasSet.add(t)
     }
     for (const it of resumen.items || []) {
-      const t = String(it.titulo_modulo || it.modulo_id || '').trim()
+      const t = String(it.titulo || it.recurso_id || '').trim()
       if (t && !/^\d+$/.test(t)) temasSet.add(t)
     }
     const html = generarCertificadoHtml({

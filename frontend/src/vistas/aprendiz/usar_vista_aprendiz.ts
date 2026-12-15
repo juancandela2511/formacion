@@ -22,20 +22,14 @@ import type {
 import { usarProteccionFocoQuiz } from './usar_proteccion_foco_quiz'
 
 export type PestanaAprendiz =
-  | 'publicaciones'
   | 'contenido'
-  | 'videos'
-  | 'juegos'
   | 'quices_diarios'
   | 'evaluacion_final'
   | 'mi_progreso'
 
 const TABS_NAVEGACION: Array<{ id: PestanaAprendiz; etiqueta: string }> = [
-  { id: 'publicaciones', etiqueta: 'Contenido Estructurado' },
-  { id: 'contenido', etiqueta: '1. Material y Enlaces' },
-  { id: 'videos', etiqueta: '2. Videos y Publicaciones' },
-  { id: 'juegos', etiqueta: '3. Juegos Interactivos' },
-  { id: 'quices_diarios', etiqueta: '4. Evaluaciones Diarias' },
+  { id: 'contenido', etiqueta: 'Contenido y Links' },
+  { id: 'quices_diarios', etiqueta: 'Evaluaciones Diarias' },
   { id: 'evaluacion_final', etiqueta: 'Evaluación Final' },
   { id: 'mi_progreso', etiqueta: 'Mi Progreso y Afinidad' },
 ]
@@ -50,7 +44,7 @@ export function usarVistaAprendiz() {
     actualizarRolUsuarioActual,
   } = usarSesionUsuario()
 
-  const pestanaAprendiz = ref<PestanaAprendiz>('publicaciones')
+  const pestanaAprendiz = ref<PestanaAprendiz>('contenido')
   const diaOrganigramaElegido = ref(1)
   const cantidadElegida = ref(5)
   const modoEvaluacionFinal = ref(false)
@@ -87,21 +81,10 @@ export function usarVistaAprendiz() {
     return Math.round(rep.puntaje_actual || 0)
   })
 
-  const seccionBibliotecaActiva = computed(() => {
-    if (pestanaAprendiz.value === 'publicaciones') return 'muro_publicaciones' as const
-    if (pestanaAprendiz.value === 'contenido') return 'documentos_estudio' as const
-    if (pestanaAprendiz.value === 'videos') return 'publicaciones_video' as const
-    return 'juegos_interactivos' as const
-  })
-
   watch(seccionFormadorActiva, (sec) => {
     if (tieneQuizActivoSinTerminar.value) return
-    if (sec === 'contenido_bloques' || sec === 'contenido_ia') {
-      pestanaAprendiz.value = 'contenido'
-    } else if (sec === 'panel_operativo') {
-      if (pestanaAprendiz.value === 'contenido' || pestanaAprendiz.value === 'juegos') {
-        pestanaAprendiz.value = 'quices_diarios'
-      }
+    if (sec === 'panel_operativo') {
+      pestanaAprendiz.value = 'quices_diarios'
     }
   })
 
@@ -159,9 +142,10 @@ export function usarVistaAprendiz() {
     quizPublicado?: QuizDisponibleAprendiz,
   ): Promise<void> {
     if (!usuarioActual.value) return
+    const esEvaluacionFinal = Boolean(esFinal || quizPublicado?.es_evaluacion_final)
     mensajeError.value = ''
     mensajeReinicioPorFoco.value = ''
-    modoEvaluacionFinal.value = esFinal
+    modoEvaluacionFinal.value = esEvaluacionFinal
     generandoQuiz.value = true
     try {
       if (document.documentElement?.requestFullscreen && !document.fullscreenElement) {
@@ -169,22 +153,28 @@ export function usarVistaAprendiz() {
       }
       const cantidad = quizPublicado
         ? quizPublicado.cantidad_preguntas
-        : esFinal
+        : esEvaluacionFinal
           ? Math.max(6, cantidadElegida.value)
           : cantidadElegida.value
       preguntasQuiz.value = await clienteApi.generarQuizAdaptativo(
         usuarioActual.value.id,
         cantidad,
         {
-          dia_organigrama: esFinal ? undefined : diaOrganigramaElegido.value,
-          es_evaluacion_final: esFinal,
+          dia_organigrama: esEvaluacionFinal ? undefined : diaOrganigramaElegido.value,
+          es_evaluacion_final: esEvaluacionFinal,
           material_id: quizPublicado?.material_id ?? null,
           quiz_publicado_id: quizPublicado?.id ?? null,
         },
       )
+      if (preguntasQuiz.value.length === 0 && document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => {})
+      }
       indicePreguntaActual.value = 0
       await cargarMisMetricas()
     } catch (e) {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen().catch(() => {})
+      }
       mensajeError.value = e instanceof Error ? e.message : 'Error al generar el cuestionario.'
     } finally {
       generandoQuiz.value = false
@@ -244,7 +234,7 @@ export function usarVistaAprendiz() {
     preguntasQuiz, indicePreguntaActual, generandoQuiz, enviandoRespuesta,
     reporteMiAvance, quicesDisponibles, mensajeError, mensajeAscensoColaborador, mensajeReinicioPorFoco,
     cuestionarioBloqueadoPorCamara, personasFrenteAPantalla, motivoBloqueoCamara,
-    tieneQuizActivoSinTerminar, precisionGlobalPorcentaje, seccionBibliotecaActiva,
+    tieneQuizActivoSinTerminar, precisionGlobalPorcentaje,
     tabsNavegacion: TABS_NAVEGACION, cambiarPestanaAprendiz, iniciarQuiz,
     manejarCambioBloqueoCamara, registrarRespuestaAprendiz,
   }

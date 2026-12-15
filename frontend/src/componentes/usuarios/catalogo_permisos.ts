@@ -31,7 +31,6 @@ export const CATALOGO_PERMISOS: DefinicionPermiso[] = [
   { codigo: 'gestionar_plan_formacion', etiqueta: 'Gestionar contenido e IA' },
   { codigo: 'registrar_observaciones_diarias', etiqueta: 'Observaciones y sugerir área' },
   { codigo: 'cerrar_ciclo_informe_espana', etiqueta: 'Cerrar ciclo e Informe España' },
-  { codigo: 'crear_demanda_personal', etiqueta: 'Solicitar demanda de personal' },
   { codigo: 'ver_metricas_globales', etiqueta: 'Ver métricas y profundizar' },
   { codigo: 'crear_usuarios_todos', etiqueta: 'Crear usuarios' },
   { codigo: 'asignar_permisos', etiqueta: 'Asignar permisos' },
@@ -55,19 +54,13 @@ export function permisosPorDefectoSegunRol(rol: RolUsuario): string[] {
       'realizar_evaluacion_final',
     ]
   }
-  if (rol === 'formador') {
-    return [
-      'gestionar_plan_formacion',
-      'registrar_observaciones_diarias',
-      'cerrar_ciclo_informe_espana',
-      'crear_usuarios_todos',
-      'asignar_permisos',
-    ]
-  }
-  if (rol === 'coordinador') {
-    return ['crear_demanda_personal']
-  }
-  return ['ver_metricas_globales', 'crear_usuarios_todos', 'asignar_permisos']
+  return [
+    'gestionar_plan_formacion',
+    'registrar_observaciones_diarias',
+    'cerrar_ciclo_informe_espana',
+    'crear_usuarios_todos',
+    'asignar_permisos',
+  ]
 }
 
 export function limpiarNombreUsuario(nombre: string): string {

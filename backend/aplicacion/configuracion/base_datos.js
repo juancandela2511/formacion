@@ -29,7 +29,6 @@ export const estadoConexionBd = {
     preguntas_respondidas: [],
     observaciones_formador: [],
     ciclos_cerrados_espana: [],
-    modulos_contenido_bloques: [],
     consultas_frecuentes_ia: [],
     configuracion_formacion: {
       preguntas_por_quiz_diario: 5,
@@ -39,7 +38,6 @@ export const estadoConexionBd = {
       modo_quiz_diario: 'todos_temas_dia',
       material_diario_id: null,
     },
-    publicaciones_video: [],
     publicaciones_muro: [],
     eventos_notificacion: [],
     confirmaciones_lectura_publicacion: [],
@@ -49,6 +47,7 @@ export const estadoConexionBd = {
     plan_accion_formacion: null,
     quices_publicados: [],
     oportunidades_quiz_aprendiz: [],
+    enlaces_contenido: [],
   },
 }
 

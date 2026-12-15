@@ -39,7 +39,6 @@ const {
   incluirDiariosDashboard,
   cargandoMetricas,
   cerrandoCiclo,
-  preguntasPorQuizDiario,
   materialDetalleAbierto,
   mensajeExito,
   mensajeError,
@@ -47,7 +46,6 @@ const {
   mostrarError,
   cargarTodoFormador,
   cambiarModoDiariosDashboard,
-  guardarPreguntasQuiz,
   ejecutarCierre,
   crearUsuario,
   alternarEstadoUsuario,
@@ -71,6 +69,7 @@ const {
       rol-creador="formador"
       @crear-usuario="crearUsuario"
       @alternar-estado="alternarEstadoUsuario"
+      @usuario-eliminado="cargarTodoFormador"
     />
 
     <GestorMaterialCerebroIa
@@ -84,16 +83,11 @@ const {
     />
 
     <BibliotecaContenidoAprendiz
-      v-else-if="seccionFormadorActiva === 'contenido_bloques'"
+      v-else-if="seccionFormadorActiva === 'evaluaciones_quices'"
       :areas-precargadas="areasDemanda"
-      @actualizado="cargarTodoFormador"
     />
 
-    <ModuloQuicesFormador
-      v-else-if="seccionFormadorActiva === 'quices_evaluaciones'"
-      :preguntas-por-quiz-diario="preguntasPorQuizDiario"
-      @actualizar-cantidad="guardarPreguntasQuiz"
-    />
+    <ModuloQuicesFormador v-else-if="seccionFormadorActiva === 'quices_evaluaciones'" />
 
     <ModuloChatTutorIa v-else-if="seccionFormadorActiva === 'chat_ia'" />
 

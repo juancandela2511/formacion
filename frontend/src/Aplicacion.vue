@@ -23,10 +23,8 @@ import PortadaCuadernoScroll from './componentes/PortadaCuadernoScroll.vue'
 import { usarInstaladorAppPc } from './estados/instalador_app_pc'
 import { usarSesionUsuario } from './estados/sesion_usuario'
 import VistaAprendiz from './vistas/VistaAprendiz.vue'
-import VistaCoordinador from './vistas/VistaCoordinador.vue'
 import VistaFormador from './vistas/VistaFormador.vue'
 import VistaInicioSesion from './vistas/VistaInicioSesion.vue'
-import VistaSupervisor from './vistas/VistaSupervisor.vue'
 
 const { estaAutenticado, rolActivo, seccionFormadorActiva } = usarSesionUsuario()
 const { esModoAppPc } = usarInstaladorAppPc()
@@ -53,9 +51,7 @@ const { esModoAppPc } = usarInstaladorAppPc()
         <div class="pointer-events-none fixed -bottom-36 left-1/3 z-0 h-[440px] w-[440px] rounded-full bg-emerald-200/20 blur-3xl"></div>
 
         <div class="relative z-10 w-full">
-          <VistaSupervisor v-if="rolActivo === 'supervisor'" />
-          <VistaCoordinador v-else-if="rolActivo === 'coordinador'" />
-          <VistaFormador v-else-if="rolActivo === 'formador'" />
+          <VistaFormador v-if="rolActivo === 'formador'" />
           <VistaAprendiz v-else />
         </div>
       </div>

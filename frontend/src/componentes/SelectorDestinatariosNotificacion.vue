@@ -2,10 +2,8 @@
 MAPA DEL ARCHIVO: frontend/src/componentes/SelectorDestinatariosNotificacion.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
-  Selector reutilizable que aparece ANTES de publicar cualquier actividad, juego,
-  material, video o aviso del muro para elegir exactamente qué roles recibirán
-  la notificación (por ejemplo, solo Practicantes para no obligar a Colaboradores
-  ya capacitados a confirmar juegos o actividades de inducción).
+  Selector reutilizable que aparece ANTES de publicar un material o aviso
+  del muro para elegir exactamente qué roles recibirán la notificación.
 ============================================================================= -->
 
 <script setup lang="ts">
@@ -30,13 +28,11 @@ const emit = defineEmits<{
   (e: 'update:modelValue', valor: string[]): void
 }>()
 
-const TODOS_ROLES_DESTINO = ['aprendiz', 'colaborador', 'coordinador', 'supervisor']
+const TODOS_ROLES_DESTINO = ['aprendiz', 'colaborador']
 
 const opcionesRoles: Array<{ id: string; etiqueta: string; colorActivo: string }> = [
-  { id: 'aprendiz', etiqueta: 'Practicantes', colorActivo: 'bg-indigo-600 text-white border-indigo-600' },
+  { id: 'aprendiz', etiqueta: 'En Formación', colorActivo: 'bg-indigo-600 text-white border-indigo-600' },
   { id: 'colaborador', etiqueta: 'Colaboradores', colorActivo: 'bg-teal-600 text-white border-teal-600' },
-  { id: 'coordinador', etiqueta: 'Coordinadores', colorActivo: 'bg-amber-600 text-white border-amber-600' },
-  { id: 'supervisor', etiqueta: 'Supervisores', colorActivo: 'bg-purple-600 text-white border-purple-600' },
 ]
 
 const sinNotificacion = computed(() => props.modelValue.includes('ninguno'))
@@ -128,7 +124,7 @@ function alternarRol(rolId: string): void {
               : 'border-slate-300 bg-white text-slate-700 hover:bg-indigo-50'
           "
         >
-          Solo Practicantes
+          Solo En Formación
         </button>
         <button
           type="button"

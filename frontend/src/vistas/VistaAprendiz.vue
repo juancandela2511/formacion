@@ -3,19 +3,18 @@ MAPA DEL ARCHIVO: frontend/src/vistas/VistaAprendiz.vue
 ---------------------------------------------------------------------------------
 ¿Qué hace exactamente este archivo en el sistema?
   Panel principal para **Practicantes (`aprendiz`)** y **Colaboradores (`colaborador`)**:
-  - Biblioteca estructurada por días (`D1..D12`), material, videos y juegos.
   - Quices Diarios y Evaluación Final Oficial con proctoring y control de foco.
   - Mi Progreso y Afinidad + Chat IA con Simon.
 
 ¿Con qué otros archivos se conecta?
   - Usa la lógica de navegación y evaluaciones desde: `./aprendiz/usar_vista_aprendiz.ts`.
   - Renderiza `SeccionQuizDiario.vue`, `SeccionEvaluacionFinal.vue`,
-    `BibliotecaContenidoAprendiz.vue`, `TarjetaAfinidad.vue` y `ModuloChatTutorIa.vue`.
+    `TarjetaAfinidad.vue` y `ModuloChatTutorIa.vue`.
 ============================================================================= -->
 
 <script setup lang="ts">
 // [BLOQUE 1 - IMPORTACIONES Y COMPOSABLE]:
-import BibliotecaContenidoAprendiz from '../componentes/BibliotecaContenidoAprendiz.vue'
+import SeccionEnlacesContenido from '../componentes/biblioteca/SeccionEnlacesContenido.vue'
 import ModuloChatTutorIa from '../componentes/ModuloChatTutorIa.vue'
 import TarjetaAfinidad from '../componentes/TarjetaAfinidad.vue'
 import SeccionEvaluacionFinal from './aprendiz/SeccionEvaluacionFinal.vue'
@@ -45,7 +44,6 @@ const {
   motivoBloqueoCamara,
   tieneQuizActivoSinTerminar,
   precisionGlobalPorcentaje,
-  seccionBibliotecaActiva,
   tabsNavegacion,
   cambiarPestanaAprendiz,
   iniciarQuiz,
@@ -91,12 +89,9 @@ const {
 
       <TarjetaProgresoCertificado v-if="!tieneQuizActivoSinTerminar" />
 
-      <BibliotecaContenidoAprendiz
-        v-if="(pestanaAprendiz === 'publicaciones' || pestanaAprendiz === 'contenido' || pestanaAprendiz === 'videos' || pestanaAprendiz === 'juegos') && !tieneQuizActivoSinTerminar"
-        :seccion-inicial="seccionBibliotecaActiva"
-        :ocultar-pestanas-internas="true"
-        @ir-a-quices-diarios="cambiarPestanaAprendiz('quices_diarios')"
-        @ir-a-evaluacion-final="cambiarPestanaAprendiz('evaluacion_final')"
+      <SeccionEnlacesContenido
+        v-if="pestanaAprendiz === 'contenido' && !tieneQuizActivoSinTerminar"
+        :es-formador="false"
       />
 
       <SeccionQuizDiario

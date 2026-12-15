@@ -12,13 +12,7 @@
 // ==============================================================================
 
 // [BLOQUE 1 - ROLES Y AUTENTICACIÓN DE USUARIOS]:
-// Restringe los 5 roles corporativos soportados por Contigo Call Center.
-export type RolUsuario =
-  | 'supervisor'
-  | 'coordinador'
-  | 'formador'
-  | 'aprendiz'
-  | 'colaborador'
+export type RolUsuario = 'formador' | 'aprendiz' | 'colaborador'
 
 export interface UsuarioAutenticado {
   id: number

@@ -137,11 +137,9 @@ function guardar(): void {
           <div>
             <label class="mb-1 block font-bold text-slate-600">Rol asignado</label>
             <select v-model="rol" class="w-full rounded-full border border-slate-300 bg-white px-3.5 py-2 font-bold">
-              <option value="aprendiz">Aprendiz</option>
+              <option value="aprendiz">En Formación</option>
               <option value="colaborador">Colaborador</option>
               <option value="formador">Formador</option>
-              <option value="coordinador">Coordinador</option>
-              <option value="supervisor">Supervisor</option>
             </select>
           </div>
         </div>

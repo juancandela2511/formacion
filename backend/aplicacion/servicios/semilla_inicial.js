@@ -57,19 +57,9 @@ const AREAS_REALES_ONTIME = [
 ]
 
 const USUARIOS_REALES_INICIALES = [
-  // Supervisor, Formador y Practicante oficiales
-  { identificador_acceso: 'jcandela@ontime.es', nombre_completo: 'Juan Sebastián Candela (Supervisor)', clave_acceso: '123', rol: RolUsuario.SUPERVISOR, areas_asignadas: [] },
+  // Formador y cuenta inicial de Personal en Formación
   { identificador_acceso: 'kmrodriguez@ontime.es', nombre_completo: 'K. M. Rodríguez (Formador)', clave_acceso: '123', rol: RolUsuario.FORMADOR, areas_asignadas: [] },
-  { identificador_acceso: 'practicante', nombre_completo: 'Practicante en Formación', clave_acceso: '123', rol: RolUsuario.APRENDIZ, areas_asignadas: [], tomar_en_cuenta_quiz_diario: true },
-  // 8 Coordinadores reales de Ontime con sus áreas asignadas
-  { identificador_acceso: 'jjbarros@ontime.es', nombre_completo: 'Jader Barros', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Coca-Cola', 'Acotral Fase Dos'] },
-  { identificador_acceso: 'lereyes@ontime.es', nombre_completo: 'Luis Reyes', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Acotral 1'] },
-  { identificador_acceso: 'scardenas@ontime.es', nombre_completo: 'Sebastián Cárdenas', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Siniestros', 'Facturación'] },
-  { identificador_acceso: 'caranda@ontime.es', nombre_completo: 'Cipriano Aranda', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['ATC Padua'] },
-  { identificador_acceso: 'nalexandra@ontime.es', nombre_completo: 'Alexandra Ávila', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Recogidas Centros Propios', 'Centra 888'] },
-  { identificador_acceso: 'dlondono@ontime.es', nombre_completo: 'Diego Cárdenas', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['ATC Colaborador', 'Internacional'] },
-  { identificador_acceso: 'jccanola@ontime.es', nombre_completo: 'Juan Camilo', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Top', 'Premium'] },
-  { identificador_acceso: 'jsrico@ontime.es', nombre_completo: 'Jorge Mario Rico', clave_acceso: '123', rol: RolUsuario.COORDINADOR, areas_asignadas: ['Top', 'Premium'] },
+  { identificador_acceso: 'practicante', nombre_completo: 'Personal en Formación', clave_acceso: '123', rol: RolUsuario.APRENDIZ, areas_asignadas: [], tomar_en_cuenta_quiz_diario: true },
 ]
 
 // [BLOQUE 3 - LÓGICA Y FUNCIONES]:
